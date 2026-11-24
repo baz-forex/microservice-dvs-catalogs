@@ -1,5 +1,7 @@
 import 'dotenv/config';
 
+export type DatabaseEngine = 'mongodb' | 'documentdb';
+
 export interface AppConfig {
   nodeEnv: string;
   port: number;
@@ -8,6 +10,7 @@ export interface AppConfig {
   microserviceVersion: string;
   microservicePath: string;
   useInMemory: boolean;
+  databaseEngine: DatabaseEngine;
   mongoUri?: string;
   catalogsDb?: string;
   tokenHeader: string;
@@ -45,7 +48,24 @@ function normalizeVersion(value: string): string {
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
   const useInMemory = env.USE_IN_MEMORY === 'true' || env.NODE_ENV === 'test';
+  const databaseEngine = env.DATABASE_ENGINE?.trim() || 'mongodb';
+  if (databaseEngine !== 'mongodb' && databaseEngine !== 'documentdb') {
+    throw new Error(`DATABASE_ENGINE must be one of: mongodb, documentdb; received "${databaseEngine}"`);
+  }
+
   const required = ['MICROSERVICE_PORT'];
+  if (!useInMemory) {
+    required.push(...(databaseEngine === 'mongodb'
+      ? ['MONGO_URI', 'CATALOGS_DB']
+      : [
+        'DOCUMENT_DB_DATABASE',
+        'DOCUMENT_DB_CONNECTION_ATTEMPTS',
+        'DOCUMENT_DB_CONNECTION_TIMEOUT',
+        'DOCUMENT_DB_CERTIFICATED_NAME',
+        'DOCUMENT_DB_CREDENTIALS_SECRET',
+        'DOCUMENT_DB_URI'
+      ]));
+  }
   const missing = required.filter(key => !env[key]?.trim());
   if (missing.length > 0) throw new Error(`Missing required configuration: ${missing.join(', ')}`);
 
@@ -69,6 +89,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     microserviceVersion,
     microservicePath,
     useInMemory,
+    databaseEngine,
     ...(env.MONGO_URI?.trim() ? { mongoUri: env.MONGO_URI.trim() } : {}),
     ...(env.CATALOGS_DB?.trim() ? { catalogsDb: env.CATALOGS_DB.trim() } : {}),
     tokenHeader: env.PROXY_TOKEN_HEADER?.trim() || 'token',
