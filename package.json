@@ -10,11 +10,11 @@
     "type-check": "tsc --noEmit",
     "lint": "node scripts/lint.js",
     "architecture": "node scripts/check-architecture.js",
-    "test": "jest --runInBand",
-    "test:watch": "jest --watch",
+    "test": "vitest run",
+    "test:watch": "vitest",
     "build:tools": "rm -rf dist-tools && tsc -p tsconfig.tools.json",
     "test:contract": "pnpm build:tools && node dist-tools/tests/contract/catalog-contract.js",
-    "test:e2e": "jest --config tests/e2e/jest.config.js --runInBand",
+    "test:e2e": "vitest run tests/e2e",
     "test:parity": "pnpm build:tools && node dist-tools/tests/parity/compare-readings.js",
     "smoke": "node scripts/smoke.js"
   },
@@ -53,13 +53,13 @@
   "devDependencies": {
     "@nestjs/cli": "^11.0.0",
     "@types/express": "^5.0.6",
-    "@types/jest": "^29.5.14",
     "@types/node": "^22.10.5",
     "@types/supertest": "^6.0.2",
-    "jest": "^29.7.0",
+    "@swc/core": "^1.16.22",
+    "@vitest/coverage-v8": "^3.2.4",
     "supertest": "^7.0.0",
-    "ts-jest": "^29.2.5",
-    "typescript": "^5.7.2"
+    "typescript": "^5.7.2",
+    "vitest": "^3.2.4"
   },
   "packageManager": "pnpm@12.5.1"
 }

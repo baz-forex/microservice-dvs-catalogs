@@ -7,4 +7,5 @@ overrides:
 allowBuilds:
   '@nestjs/core': true
   '@scarf/scarf': true
+  '@swc/core': true
   esbuild: true

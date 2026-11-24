@@ -74,7 +74,7 @@ describe('catalog persistence composition', () => {
     }, () => {
       const dynamicModule = CatalogsModule.register({ database: 'documentdb' });
       const provider = repositoryProvider(dynamicModule);
-      const connection = { db: { collection: jest.fn() } } as any;
+      const connection = { db: { collection: vi.fn() } } as any;
       const repository = provider.useFactory(connection);
 
       expect((dynamicModule.imports || []).some((item: any) => item?.module === DocumentDBModule)).toBe(true);

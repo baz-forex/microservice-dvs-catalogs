@@ -25,7 +25,7 @@ describe('baseline smoke', () => {
   });
 
   it('redacts sensitive headers from structured logs', () => {
-    const write = jest.spyOn(process.stdout, 'write').mockImplementation(() => true);
+    const write = vi.spyOn(process.stdout, 'write').mockImplementation(() => true);
     new StructuredLogger().log({ token: 'do-not-log', correlationId: 'c-1' });
     expect(write.mock.calls.join(' ')).toContain('[REDACTED]');
     expect(write.mock.calls.join(' ')).not.toContain('do-not-log');
