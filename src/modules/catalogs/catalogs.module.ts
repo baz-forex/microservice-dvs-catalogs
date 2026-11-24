@@ -18,16 +18,17 @@ import { APP_CONFIG, AUDIT_PORT, CATALOG_REPOSITORY, OPERATION_JOURNAL, REGIONS_
 export type CatalogDatabase = 'mongodb' | 'documentdb';
 
 export interface CatalogsModuleOptions {
-  database: CatalogDatabase;
+  database?: CatalogDatabase;
 }
 
 @Module({})
 export class CatalogsModule {
-  static register(options: CatalogsModuleOptions): DynamicModule {
+  static register(options: CatalogsModuleOptions = {}): DynamicModule {
     const config = loadConfig();
-    const useDocumentDb = !config.useInMemory && options.database === 'documentdb';
+    const database = options.database ?? config.databaseEngine;
+    const useDocumentDb = !config.useInMemory && database === 'documentdb';
     const persistenceModule = useDocumentDb
-      ? [DocumentDBModule.forRootAsync(config.catalogsDb)]
+      ? [DocumentDBModule.forRootAsync()]
       : [];
     const repositoryProvider = config.useInMemory
       ? { provide: CATALOG_REPOSITORY, useClass: InMemoryCatalogRepository }
