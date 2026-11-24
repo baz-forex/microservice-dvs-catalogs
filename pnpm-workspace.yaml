@@ -1,3 +1,5 @@
+nodeVersion: 26.12.1
+engineStrict: true
 packages:
   - .
 overrides:
