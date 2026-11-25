@@ -9,7 +9,7 @@ import { CatalogEncryptionInterceptor } from '../src/modules/catalogs/presentati
 
 describe('catalog security boundary', () => {
   it('keeps encryption metadata separate from the Portal-Divisas envelope', () => {
-    const handler = CatalogsController.prototype.divisas;
+    const handler = CatalogsController.prototype.getCurrencies;
 
     expect(Reflect.getMetadata('decryptionClass', handler)).toBe(CatalogRequestEncryption);
     expect(Reflect.getMetadata('encryptionClass', handler)).toBe(CatalogResponseEncryption);
@@ -46,7 +46,7 @@ describe('catalog security boundary', () => {
       hmacKey: 'synthetic-hmac-key'
     };
     const context = {
-      getHandler: () => CatalogsController.prototype.divisas,
+      getHandler: () => CatalogsController.prototype.getCurrencies,
       switchToHttp: () => ({ getRequest: () => request })
     };
     const next = {
@@ -86,5 +86,30 @@ describe('catalog security boundary', () => {
     expect(getEncryptionMethod(request, 'activo')).toBe('AES_GCM');
     expect(getEncryptionMethod(response, 'codigo')).toBeUndefined();
     expect(getEncryptionMethod(response, 'codigoDivisa')).toBe('RSA_OAEP');
+  });
+
+  it('keeps encryption metadata on all 14 catalog operations', () => {
+    const handlers = [
+      CatalogsController.prototype.getCountries,
+      CatalogsController.prototype.getStates,
+      CatalogsController.prototype.getCurrencies,
+      CatalogsController.prototype.getIdentifications,
+      CatalogsController.prototype.getQuoteStatus,
+      CatalogsController.prototype.getOperationType,
+      CatalogsController.prototype.getClientType,
+      CatalogsController.prototype.getCampaignClientProfile,
+      CatalogsController.prototype.getCampaignLimitType,
+      CatalogsController.prototype.getCampaignAccumulatedType,
+      CatalogsController.prototype.getCampaignStatus,
+      CatalogsController.prototype.getAgeRanges,
+      CatalogsController.prototype.updateCurrencyStatus,
+      CatalogsController.prototype.registerCurrency,
+    ] as const;
+
+    expect(handlers).toHaveLength(14);
+    for (const handler of handlers) {
+      expect(Reflect.getMetadata('decryptionClass', handler)).toBe(CatalogRequestEncryption);
+      expect(Reflect.getMetadata('encryptionClass', handler)).toBe(CatalogResponseEncryption);
+    }
   });
 });
