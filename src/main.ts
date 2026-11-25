@@ -7,6 +7,7 @@ import { loadConfig } from './config/config';
 import { correlationMiddleware } from './common/correlation';
 import { HttpExceptionFilter } from './common/http-exception.filter';
 import { StructuredLogger } from './common/logger';
+import { createValidationException } from './common/validation';
 
 export async function createApplication() {
   const config = loadConfig();
@@ -15,7 +16,14 @@ export async function createApplication() {
   const logger = new StructuredLogger();
   const app = await NestFactory.create(AppModule, { logger });
   app.use(correlationMiddleware);
-  app.useGlobalPipes(new ValidationPipe({ transform: true, whitelist: true, forbidNonWhitelisted: true }));
+  app.useGlobalPipes(new ValidationPipe({
+    transform: true,
+    whitelist: true,
+    forbidNonWhitelisted: true,
+    forbidUnknownValues: true,
+    validationError: { target: false, value: false },
+    exceptionFactory: createValidationException
+  }));
   app.useGlobalFilters(new HttpExceptionFilter());
   if (config.microservicePath) app.setGlobalPrefix(config.microservicePath);
   const document = new DocumentBuilder()

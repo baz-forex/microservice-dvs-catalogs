@@ -17,7 +17,7 @@ export class RegisterCurrencyUseCase {
     @Inject(OPERATION_JOURNAL) private readonly journal: OperationJournal
   ) {}
 
-  async execute(id: unknown, descripcion: unknown, requestContext: Partial<OperationContext>): Promise<UseCaseResult<undefined>> {
+  async execute(id: unknown, descripcion: unknown, requestContext: Partial<OperationContext>, _activo?: unknown): Promise<UseCaseResult<undefined>> {
     const errors = validateCurrencyInput(id, descripcion);
     if (errors.length || typeof descripcion !== 'string') throw badRequest(errors.length ? errors : ['descripcion: Requerido']);
     const currencyId = id as string;
