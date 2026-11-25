@@ -1,67 +1,191 @@
-import { Body, Controller, Get, Inject, Put, Post, UseGuards, Headers, HttpCode } from '@nestjs/common';
-import { ApiHeader, ApiOperation, ApiResponse as ApiResponseDoc, ApiTags } from '@nestjs/swagger';
-import { ListCatalogUseCase } from '../application/use-cases/list-catalog.use-case';
-import { RegisterCurrencyUseCase } from '../application/use-cases/register-currency.use-case';
-import { UpdateCurrencyUseCase } from '../application/use-cases/update-currency.use-case';
-import { CorporateProxyGuard } from '../infrastructure/proxy.guard';
-import type { CatalogKind } from '../domain/ports';
-import { CreateCurrencyDto, UpdateCurrencyDto } from './catalog.dto';
-import { response, type ApiResponse } from '../../../common/response';
-import { noResults } from '../../../common/errors';
+import {
+  Body,
+  Controller,
+  Get,
+  Inject,
+  Put,
+  Post,
+  UseGuards,
+  Headers,
+  HttpCode,
+  HttpStatus,
+} from "@nestjs/common";
+import {
+  ApiHeader,
+  ApiOperation,
+  ApiResponse as ApiResponseDoc,
+  ApiSecurity,
+  ApiTags,
+} from "@nestjs/swagger";
+import { ListCatalogUseCase } from "../application/use-cases/list-catalog.use-case";
+import { RegisterCurrencyUseCase } from "../application/use-cases/register-currency.use-case";
+import { UpdateCurrencyUseCase } from "../application/use-cases/update-currency.use-case";
+import { CorporateProxyGuard } from "../infrastructure/proxy.guard";
+import type { CatalogKind } from "../domain/ports";
+import { CreateCurrencyDto, UpdateCurrencyDto } from "./catalog.dto";
+import {
+  CatalogRequestEncryption,
+  CatalogResponseEncryption,
+} from "./catalog-crypto.dto";
+import { UseCatalogEncryption } from "./catalog-encryption.decorator";
+import { response, type ApiResponse } from "../../../common/response";
+import { noResults } from "../../../common/errors";
 
-@ApiTags('Catalogos')
-@ApiHeader({ name: 'token', required: true, description: 'Verified by the corporate proxy; never log its value' })
-@ApiHeader({ name: 'x-id-acceso', required: true, description: 'Verified by the corporate proxy; never log its value' })
+@ApiTags("Catalogos")
+@ApiHeader({
+  name: "token",
+  required: true,
+  description: "Verified by the corporate proxy; never log its value",
+})
+@ApiHeader({
+  name: "x-id-acceso",
+  required: true,
+  description: "Verified by the corporate proxy; never log its value",
+})
 @UseGuards(CorporateProxyGuard)
-@Controller('api/catalogos')
+@Controller("api/catalogos")
 export class CatalogsController {
   constructor(
-    @Inject(ListCatalogUseCase) private readonly listCatalog: ListCatalogUseCase,
-    @Inject(RegisterCurrencyUseCase) private readonly registerCurrency: RegisterCurrencyUseCase,
-    @Inject(UpdateCurrencyUseCase) private readonly updateCurrency: UpdateCurrencyUseCase
+    @Inject(ListCatalogUseCase)
+    private readonly listCatalogUseCase: ListCatalogUseCase,
+    @Inject(RegisterCurrencyUseCase)
+    private readonly registerCurrencyUseCase: RegisterCurrencyUseCase,
+    @Inject(UpdateCurrencyUseCase)
+    private readonly updateCurrencyUseCase: UpdateCurrencyUseCase,
   ) {}
 
   private async list(kind: CatalogKind): Promise<ApiResponse> {
-    const result = await this.listCatalog.execute(kind);
+    const result = await this.listCatalogUseCase.execute(kind);
     if (result.empty) throw noResults();
-    return response('OK', result.value);
+    return response("OK", result.value);
   }
 
-  @Get('paises') @ApiOperation({ summary: 'Devuelve catalogo de Paises y Nacionalidades' }) @ApiResponseDoc({ status: 200 })
-  paises(): Promise<ApiResponse> { return this.list('paises'); }
-  @Get('estados') @ApiOperation({ summary: 'Devuelve catalogo de Estados' })
-  estados(): Promise<ApiResponse> { return this.list('estados'); }
-  @Get('divisas') @ApiOperation({ summary: 'Devuelve catalogo de Divisas' })
-  divisas(): Promise<ApiResponse> { return this.list('divisas'); }
-  @Get('identificaciones') @ApiOperation({ summary: 'Devuelve catalogo de identificaciones' })
-  identificaciones(): Promise<ApiResponse> { return this.list('identificaciones'); }
-  @Get('estatus-cotizacion') @ApiOperation({ summary: 'Devuelve catalogo de estatus de cotizacion' })
-  estatusCotizacion(): Promise<ApiResponse> { return this.list('estatusCotizacion'); }
-  @Get('TipoOperacion') @ApiOperation({ summary: 'Devuelve catalogo de tipo de operacion' })
-  tipoOperacion(): Promise<ApiResponse> { return this.list('tipoOperacion'); }
-  @Get('TipoCliente') @ApiOperation({ summary: 'Devuelve catalogo de tipo cliente' })
-  tipoCliente(): Promise<ApiResponse> { return this.list('tipoCliente'); }
-  @Get('campanias/PerfilCliente') @ApiOperation({ summary: 'Devuelve perfil del cliente de campanias' })
-  perfilCliente(): Promise<ApiResponse> { return this.list('perfilClienteCampanias'); }
-  @Get('campanias/TipoLimite') @ApiOperation({ summary: 'Devuelve tipo limite de campanias' })
-  tipoLimite(): Promise<ApiResponse> { return this.list('tipoLimiteCampanias'); }
-  @Get('campanias/TipoAcumulado') @ApiOperation({ summary: 'Devuelve tipo acumulado de campanias' })
-  tipoAcumulado(): Promise<ApiResponse> { return this.list('tipoAcumuladoCampanias'); }
-  @Get('campanias/Estatus') @ApiOperation({ summary: 'Devuelve estatus de campanias' })
-  estatusCampanias(): Promise<ApiResponse> { return this.list('estatusCampanias'); }
-  @Get('campanias/RangoEdades') @ApiOperation({ summary: 'Devuelve rango de edades de campanias' })
-  rangoEdades(): Promise<ApiResponse> { return this.list('rangoEdadesCampanias'); }
-
-  @Put('divisas') @ApiOperation({ summary: 'Actualizar estatus de una Divisa' })
-  async update(@Body() body: UpdateCurrencyDto): Promise<ApiResponse> {
-    const result = await this.updateCurrency.execute(body.resolvedId(), body.activo);
-    if (result.empty) throw noResults();
-    return response('OK');
+  @Get("paises")
+  @ApiOperation({ summary: "Devuelve catalogo de Paises y Nacionalidades" })
+  @ApiSecurity("x-id-acceso")
+  @HttpCode(HttpStatus.OK)
+  @UseCatalogEncryption(CatalogRequestEncryption, CatalogResponseEncryption)
+  getCountries(): Promise<ApiResponse> {
+    return this.list("paises");
+  }
+  @Get("estados")
+  @ApiOperation({ summary: "Devuelve catalogo de Estados" })
+  @ApiSecurity("x-id-acceso")
+  @HttpCode(HttpStatus.OK)
+  @UseCatalogEncryption(CatalogRequestEncryption, CatalogResponseEncryption)
+  getStates(): Promise<ApiResponse> {
+    return this.list("estados");
+  }
+  @Get("divisas")
+  @ApiOperation({ summary: "Devuelve catalogo de Divisas" })
+  @ApiSecurity("x-id-acceso")
+  @HttpCode(HttpStatus.OK)
+  @UseCatalogEncryption(CatalogRequestEncryption, CatalogResponseEncryption)
+  getCurrencies(): Promise<ApiResponse> {
+    return this.list("divisas");
+  }
+  @Get("identificaciones")
+  @ApiOperation({ summary: "Devuelve catalogo de identificaciones" })
+  @ApiSecurity("x-id-acceso")
+  @HttpCode(HttpStatus.OK)
+  @UseCatalogEncryption(CatalogRequestEncryption, CatalogResponseEncryption)
+  getIdentifications(): Promise<ApiResponse> {
+    return this.list("identificaciones");
+  }
+  @Get("estatus-cotizacion")
+  @ApiSecurity("x-id-acceso")
+  @HttpCode(HttpStatus.OK)
+  @UseCatalogEncryption(CatalogRequestEncryption, CatalogResponseEncryption)
+  @ApiOperation({ summary: "Devuelve catalogo de estatus de cotizacion" })
+  getQuoteStatus(): Promise<ApiResponse> {
+    return this.list("estatusCotizacion");
+  }
+  @Get("TipoOperacion")
+  @ApiOperation({ summary: "Devuelve catalogo de tipo de operacion" })
+  @ApiSecurity("x-id-acceso")
+  @HttpCode(HttpStatus.OK)
+  @UseCatalogEncryption(CatalogRequestEncryption, CatalogResponseEncryption)
+  getOperationType(): Promise<ApiResponse> {
+    return this.list("tipoOperacion");
+  }
+  @Get("TipoCliente")
+  @ApiOperation({ summary: "Devuelve catalogo de tipo cliente" })
+  @ApiSecurity("x-id-acceso")
+  @HttpCode(HttpStatus.OK)
+  @UseCatalogEncryption(CatalogRequestEncryption, CatalogResponseEncryption)
+  getClientType(): Promise<ApiResponse> {
+    return this.list("tipoCliente");
+  }
+  @Get("campanias/PerfilCliente")
+  @ApiOperation({ summary: "Devuelve perfil del cliente de campanias" })
+  @ApiSecurity("x-id-acceso")
+  @HttpCode(HttpStatus.OK)
+  @UseCatalogEncryption(CatalogRequestEncryption, CatalogResponseEncryption)
+  getCampaignClientProfile(): Promise<ApiResponse> {
+    return this.list("perfilClienteCampanias");
+  }
+  @Get("campanias/TipoLimite")
+  @ApiOperation({ summary: "Devuelve tipo limite de campanias" })
+  @ApiSecurity("x-id-acceso")
+  @HttpCode(HttpStatus.OK)
+  @UseCatalogEncryption(CatalogRequestEncryption, CatalogResponseEncryption)
+  getCampaignLimitType(): Promise<ApiResponse> {
+    return this.list("tipoLimiteCampanias");
+  }
+  @Get("campanias/TipoAcumulado")
+  @ApiOperation({ summary: "Devuelve tipo acumulado de campanias" })
+  @ApiSecurity("x-id-acceso")
+  @HttpCode(HttpStatus.OK)
+  @UseCatalogEncryption(CatalogRequestEncryption, CatalogResponseEncryption)
+  getCampaignAccumulatedType(): Promise<ApiResponse> {
+    return this.list("tipoAcumuladoCampanias");
+  }
+  @Get("campanias/Estatus")
+  @ApiOperation({ summary: "Devuelve estatus de campanias" })
+  @ApiSecurity("x-id-acceso")
+  @HttpCode(HttpStatus.OK)
+  @UseCatalogEncryption(CatalogRequestEncryption, CatalogResponseEncryption)
+  getCampaignStatus(): Promise<ApiResponse> {
+    return this.list("estatusCampanias");
+  }
+  @Get("campanias/RangoEdades")
+  @ApiOperation({ summary: "Devuelve rango de edades de campanias" })
+  @ApiSecurity("x-id-acceso")
+  @HttpCode(HttpStatus.OK)
+  @UseCatalogEncryption(CatalogRequestEncryption, CatalogResponseEncryption)
+  getAgeRanges(): Promise<ApiResponse> {
+    return this.list("rangoEdadesCampanias");
   }
 
-  @Post('divisas/registrar') @HttpCode(200) @ApiOperation({ summary: 'Registro de una Divisa' })
-  async register(@Body() body: CreateCurrencyDto, @Headers('x-correlation-id') correlationId?: string): Promise<ApiResponse> {
-    await this.registerCurrency.execute(body.resolvedId(), body.descripcion, correlationId ? { correlationId } : {});
-    return response('OK');
+  @Put("divisas")
+  @ApiOperation({ summary: "Actualizar estatus de una Divisa" })
+  @ApiSecurity("x-id-acceso")
+  @HttpCode(HttpStatus.OK)
+  @UseCatalogEncryption(CatalogRequestEncryption, CatalogResponseEncryption)
+  async updateCurrencyStatus(@Body() body: UpdateCurrencyDto): Promise<ApiResponse> {
+    const result = await this.updateCurrencyUseCase.execute(
+      body.resolvedId(),
+      body.activo,
+    );
+    if (result.empty) throw noResults();
+    return response("OK");
+  }
+
+  @Post("divisas/registrar")
+  @ApiOperation({ summary: "Registro de una Divisa" })
+  @HttpCode(HttpStatus.CREATED)
+  @ApiSecurity("x-id-acceso")
+  @UseCatalogEncryption(CatalogRequestEncryption, CatalogResponseEncryption)
+  async registerCurrency(
+    @Body() body: CreateCurrencyDto,
+    @Headers("x-correlation-id") correlationId?: string,
+  ): Promise<ApiResponse> {
+    await this.registerCurrencyUseCase.execute(
+      body.resolvedId(),
+      body.descripcion,
+      correlationId ? { correlationId } : {},
+      body.activo,
+    );
+    return response("OK");
   }
 }

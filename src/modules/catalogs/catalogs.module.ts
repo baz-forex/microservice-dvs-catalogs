@@ -1,5 +1,6 @@
-import { DynamicModule, Module } from '@nestjs/common';
-import { CryptoModule } from '@gs/crypto';
+import { DynamicModule, Injectable, Module } from '@nestjs/common';
+import { generateKeyPairSync } from 'node:crypto';
+import { CryptoModule, KeysService, type Keys } from '@gs/crypto';
 import { ProxyModule } from '@gs/proxy';
 import { DocumentDBModule } from '@gs/documentdb';
 import { getConnectionToken } from '@nestjs/mongoose';
@@ -13,12 +14,33 @@ import { DocumentDbCatalogRepository } from './infrastructure/documentdb.reposit
 import { MongoCatalogRepository } from './infrastructure/mongo.repository';
 import { CorporateProxyGuard, ProxyGuard } from './infrastructure/proxy.guard';
 import { CatalogsController } from './presentation/catalogs.controller';
+import { CatalogEncryptionInterceptor } from './presentation/catalog-encryption.interceptor';
 import { APP_CONFIG, AUDIT_PORT, CATALOG_REPOSITORY, OPERATION_JOURNAL, REGIONS_PORT, SEGMENTS_PORT } from './tokens';
 
 export type CatalogDatabase = 'mongodb' | 'documentdb';
 
 export interface CatalogsModuleOptions {
   database?: CatalogDatabase;
+}
+
+@Injectable()
+class SyntheticKeysService {
+  private readonly publicKey = generateKeyPairSync('rsa', { modulusLength: 2048 })
+    .publicKey.export({ type: 'spki', format: 'pem' })
+    .toString()
+    .replace('-----BEGIN PUBLIC KEY-----', '')
+    .replace('-----END PUBLIC KEY-----', '')
+    .replace(/\n/g, '')
+    .trim();
+
+  async getKeys(): Promise<Keys> {
+    return {
+      accessId: 'synthetic-access',
+      symmetricKey: Buffer.alloc(32, 7).toString('base64'),
+      hmacKey: Buffer.alloc(32, 11).toString('base64'),
+      publicKey: this.publicKey
+    };
+  }
 }
 
 @Module({})
@@ -55,11 +77,13 @@ export class CatalogsModule {
         { provide: REGIONS_PORT, useClass: NoopRegionsAdapter },
         { provide: SEGMENTS_PORT, useClass: NoopSegmentsAdapter },
         { provide: OPERATION_JOURNAL, useClass: InMemoryOperationJournal },
+        ...(config.nodeEnv === 'test' ? [{ provide: KeysService, useClass: SyntheticKeysService }] : []),
         CorporateProxyGuard,
         ProxyGuard,
         ListCatalogUseCase,
         RegisterCurrencyUseCase,
-        UpdateCurrencyUseCase
+        UpdateCurrencyUseCase,
+        CatalogEncryptionInterceptor
       ],
       exports: [ListCatalogUseCase, RegisterCurrencyUseCase, UpdateCurrencyUseCase]
     };

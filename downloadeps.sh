@@ -23,6 +23,22 @@ require_command() {
 require_command aws
 require_command node
 
+EXPECTED_NODE_VERSION="$(
+  node -p 'require(process.argv[1]).engines?.node || ""' \
+    "${PROJECT_ROOT}/package.json"
+)"
+
+if [[ "${EXPECTED_NODE_VERSION}" != "26.12.1" ]]; then
+  echo "Error: package.json debe declarar Node.js 26.12.1." >&2
+  exit 1
+fi
+
+CURRENT_NODE_VERSION="$(node --version)"
+if [[ "${CURRENT_NODE_VERSION}" != "v${EXPECTED_NODE_VERSION}" ]]; then
+  echo "Error: el proyecto requiere Node.js v${EXPECTED_NODE_VERSION}; se encontro ${CURRENT_NODE_VERSION}." >&2
+  exit 1
+fi
+
 EXPECTED_PACKAGE_MANAGER="$(
   node -p 'require(process.argv[1]).packageManager || ""' \
     "${PROJECT_ROOT}/package.json"

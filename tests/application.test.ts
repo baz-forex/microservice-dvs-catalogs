@@ -52,7 +52,7 @@ function useCases(repository: RepositoryDouble, regions = new PropagationDouble(
   return {
     list: (kind: Parameters<ListCatalogUseCase['execute']>[0]) => list.execute(kind),
     updateCurrency: (id: unknown, activo: unknown) => update.execute(id, activo),
-    registerCurrency: (id: unknown, description: unknown, context: Partial<OperationContext>) => register.execute(id, description, context)
+    registerCurrency: (id: unknown, description: unknown, context: Partial<OperationContext>, activo?: unknown) => register.execute(id, description, context, activo)
   };
 }
 
@@ -71,7 +71,9 @@ describe('catalog application use cases', () => {
   });
   it('registers a currency once with four limits', async () => {
     const repo = new RepositoryDouble();
-     await useCases(repo).registerCurrency('EUR', 'Euro', { correlationId: 'c-1' });
+     await useCases(repo).registerCurrency('EUR', 'Euro', { correlationId: 'c-1' }, true);
+    expect(repo.currencies.get('EUR')).toMatchObject({ activo: false });
+    expect(repo.currencies.get('EUR')?.limites.every(limit => limit.activo === false)).toBe(true);
     expect(repo.currencies.get('EUR')?.limites.map(limit => limit.idTipoOperacion)).toEqual(['410', '411', '412', '413']);
      await expect(useCases(repo).registerCurrency('EUR', 'Euro', {})).rejects.toBeInstanceOf(CatalogsError);
   });

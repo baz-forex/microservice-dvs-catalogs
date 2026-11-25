@@ -1,43 +1,37 @@
 import { ApiProperty } from '@nestjs/swagger';
-import { IsBoolean, IsNotEmpty, IsOptional, IsString } from 'class-validator';
+import { IsBoolean, IsDefined, IsNotEmpty, IsOptional, IsString, ValidateIf } from 'class-validator';
 
-export class UpdateCurrencyDto {
-  @ApiProperty({ required: true, name: 'id' })
-  @IsOptional()
+abstract class CurrencyIdentifierDto {
+  @ApiProperty({ required: false, name: 'id' })
+  @ValidateIf(value => value._id === undefined)
   @IsString()
   @IsNotEmpty()
   id?: string;
 
   @ApiProperty({ required: false, name: '_id' })
-  @IsOptional()
+  @ValidateIf(value => value.id === undefined)
   @IsString()
   @IsNotEmpty()
   _id?: string;
-
-  @ApiProperty()
-  @IsBoolean()
-  activo!: boolean;
 
   resolvedId(): string | undefined { return this.id || this._id; }
 }
 
-export class CreateCurrencyDto {
-  @ApiProperty({ required: true })
-  @IsOptional()
-  @IsString()
-  @IsNotEmpty()
-  id?: string;
+export class UpdateCurrencyDto extends CurrencyIdentifierDto {
+  @ApiProperty()
+  @IsDefined()
+  @IsBoolean()
+  activo!: boolean;
+}
 
-  @ApiProperty({ required: false })
-  @IsOptional()
-  @IsString()
-  @IsNotEmpty()
-  _id?: string;
-
+export class CreateCurrencyDto extends CurrencyIdentifierDto {
   @ApiProperty()
   @IsString()
   @IsNotEmpty()
   descripcion!: string;
 
-  resolvedId(): string | undefined { return this.id || this._id; }
+  @ApiProperty({ required: false, example: true })
+  @IsOptional()
+  @IsBoolean()
+  activo?: boolean;
 }
