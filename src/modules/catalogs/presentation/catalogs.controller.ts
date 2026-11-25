@@ -61,82 +61,107 @@ export class CatalogsController {
   }
 
   @Get("paises")
-  @UseCatalogEncryption(CatalogRequestEncryption, CatalogResponseEncryption)
   @ApiOperation({ summary: "Devuelve catalogo de Paises y Nacionalidades" })
-  @ApiResponseDoc({ status: 200 })
+  @ApiSecurity("x-id-acceso")
+  @HttpCode(HttpStatus.OK)
+  @UseCatalogEncryption(CatalogRequestEncryption, CatalogResponseEncryption)
   paises(): Promise<ApiResponse> {
     return this.list("paises");
   }
   @Get("estados")
-  @UseCatalogEncryption(CatalogRequestEncryption, CatalogResponseEncryption)
   @ApiOperation({ summary: "Devuelve catalogo de Estados" })
+  @ApiSecurity("x-id-acceso")
+  @HttpCode(HttpStatus.OK)
+  @UseCatalogEncryption(CatalogRequestEncryption, CatalogResponseEncryption)
   estados(): Promise<ApiResponse> {
     return this.list("estados");
   }
   @Get("divisas")
-  @UseCatalogEncryption(CatalogRequestEncryption, CatalogResponseEncryption)
   @ApiOperation({ summary: "Devuelve catalogo de Divisas" })
+  @ApiSecurity("x-id-acceso")
+  @HttpCode(HttpStatus.OK)
+  @UseCatalogEncryption(CatalogRequestEncryption, CatalogResponseEncryption)
   divisas(): Promise<ApiResponse> {
     return this.list("divisas");
   }
   @Get("identificaciones")
-  @UseCatalogEncryption(CatalogRequestEncryption, CatalogResponseEncryption)
   @ApiOperation({ summary: "Devuelve catalogo de identificaciones" })
+  @ApiSecurity("x-id-acceso")
+  @HttpCode(HttpStatus.OK)
+  @UseCatalogEncryption(CatalogRequestEncryption, CatalogResponseEncryption)
   identificaciones(): Promise<ApiResponse> {
     return this.list("identificaciones");
   }
   @Get("estatus-cotizacion")
+  @ApiSecurity("x-id-acceso")
+  @HttpCode(HttpStatus.OK)
   @UseCatalogEncryption(CatalogRequestEncryption, CatalogResponseEncryption)
   @ApiOperation({ summary: "Devuelve catalogo de estatus de cotizacion" })
   estatusCotizacion(): Promise<ApiResponse> {
     return this.list("estatusCotizacion");
   }
   @Get("TipoOperacion")
-  @UseCatalogEncryption(CatalogRequestEncryption, CatalogResponseEncryption)
   @ApiOperation({ summary: "Devuelve catalogo de tipo de operacion" })
+  @ApiSecurity("x-id-acceso")
+  @HttpCode(HttpStatus.OK)
+  @UseCatalogEncryption(CatalogRequestEncryption, CatalogResponseEncryption)
   tipoOperacion(): Promise<ApiResponse> {
     return this.list("tipoOperacion");
   }
   @Get("TipoCliente")
-  @UseCatalogEncryption(CatalogRequestEncryption, CatalogResponseEncryption)
   @ApiOperation({ summary: "Devuelve catalogo de tipo cliente" })
+  @ApiSecurity("x-id-acceso")
+  @HttpCode(HttpStatus.OK)
+  @UseCatalogEncryption(CatalogRequestEncryption, CatalogResponseEncryption)
   tipoCliente(): Promise<ApiResponse> {
     return this.list("tipoCliente");
   }
   @Get("campanias/PerfilCliente")
-  @UseCatalogEncryption(CatalogRequestEncryption, CatalogResponseEncryption)
   @ApiOperation({ summary: "Devuelve perfil del cliente de campanias" })
+  @ApiSecurity("x-id-acceso")
+  @HttpCode(HttpStatus.OK)
+  @UseCatalogEncryption(CatalogRequestEncryption, CatalogResponseEncryption)
   perfilCliente(): Promise<ApiResponse> {
     return this.list("perfilClienteCampanias");
   }
   @Get("campanias/TipoLimite")
-  @UseCatalogEncryption(CatalogRequestEncryption, CatalogResponseEncryption)
   @ApiOperation({ summary: "Devuelve tipo limite de campanias" })
+  @ApiSecurity("x-id-acceso")
+  @HttpCode(HttpStatus.OK)
+  @UseCatalogEncryption(CatalogRequestEncryption, CatalogResponseEncryption)
   tipoLimite(): Promise<ApiResponse> {
     return this.list("tipoLimiteCampanias");
   }
   @Get("campanias/TipoAcumulado")
-  @UseCatalogEncryption(CatalogRequestEncryption, CatalogResponseEncryption)
   @ApiOperation({ summary: "Devuelve tipo acumulado de campanias" })
+  @ApiSecurity("x-id-acceso")
+  @HttpCode(HttpStatus.OK)
+  @UseCatalogEncryption(CatalogRequestEncryption, CatalogResponseEncryption)
   tipoAcumulado(): Promise<ApiResponse> {
     return this.list("tipoAcumuladoCampanias");
   }
   @Get("campanias/Estatus")
-  @UseCatalogEncryption(CatalogRequestEncryption, CatalogResponseEncryption)
   @ApiOperation({ summary: "Devuelve estatus de campanias" })
+  @ApiSecurity("x-id-acceso")
+  @HttpCode(HttpStatus.OK)
+  @UseCatalogEncryption(CatalogRequestEncryption, CatalogResponseEncryption)
   estatusCampanias(): Promise<ApiResponse> {
     return this.list("estatusCampanias");
   }
   @Get("campanias/RangoEdades")
-  @UseCatalogEncryption(CatalogRequestEncryption, CatalogResponseEncryption)
   @ApiOperation({ summary: "Devuelve rango de edades de campanias" })
+  @ApiSecurity("x-id-acceso")
+  @HttpCode(HttpStatus.OK)
+  @UseCatalogEncryption(CatalogRequestEncryption, CatalogResponseEncryption)
   rangoEdades(): Promise<ApiResponse> {
     return this.list("rangoEdadesCampanias");
   }
 
   @Put("divisas")
-  @UseCatalogEncryption(CatalogRequestEncryption, CatalogResponseEncryption)
   @ApiOperation({ summary: "Actualizar estatus de una Divisa" })
+  @ApiSecurity("x-id-acceso")
+  @HttpCode(HttpStatus.OK)
+  @UseCatalogEncryption(CatalogRequestEncryption, CatalogResponseEncryption)
   async update(@Body() body: UpdateCurrencyDto): Promise<ApiResponse> {
     const result = await this.updateCurrency.execute(
       body.resolvedId(),
