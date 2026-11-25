@@ -1,4 +1,4 @@
-import { Catch, ExceptionFilter, ArgumentsHost } from '@nestjs/common';
+import { ArgumentsHost, Catch, ExceptionFilter, HttpException, HttpStatus } from '@nestjs/common';
 import { HttpCustomException } from '@gs/errors';
 import type { Response, Request } from 'express';
 import { CatalogsError } from './errors';
@@ -12,36 +12,62 @@ export class HttpExceptionFilter implements ExceptionFilter {
     const req = ctx.getRequest<Request>();
     if (exception instanceof HttpCustomException) {
       const status = exception.getStatus();
-      const code = status === 401 ? 'NO_AUTORIZADO' : status === 403 ? 'NO_PERMITIDO' : status === 404 ? 'SIN_RESULTADOS' : status === 400 ? 'PETICION_INCORRECTA' : 'ERROR_INTERNO';
-      const details = Array.isArray(exception.details) ? exception.details : exception.details ? [exception.details] : ['Acceso denegado.'];
+      const code = this.codeForStatus(status);
+      const details = this.safeDetails(exception.details, this.defaultDetails(status));
       const body = response(code, undefined, details, req.header('x-correlation-id') || undefined);
       this.setErrorHeaders(res, body.codigo, body.mensaje, body.folio, body.info, details);
       res.status(status).json(body);
       return;
     }
     if (exception instanceof CatalogsError) {
-      const body = response(exception.code, undefined, exception.details, req.header('x-correlation-id') || undefined);
-      this.setErrorHeaders(res, body.codigo, body.mensaje, body.folio, body.info, exception.details);
+      const details = this.safeDetails(exception.details, this.defaultDetails(exception.status));
+      const body = response(exception.code, undefined, details, req.header('x-correlation-id') || undefined);
+      this.setErrorHeaders(res, body.codigo, body.mensaje, body.folio, body.info, details);
       res.status(exception.status).json(body);
       return;
     }
-    const status = typeof exception === 'object' && exception !== null && 'getStatus' in exception && typeof exception.getStatus === 'function'
-      ? exception.getStatus() : 500;
-    const details = status === 400
-      ? ['El cuerpo de la petición no cumple las validaciones requeridas.']
-      : status === 401 || status === 403
-        ? ['Acceso denegado.']
-        : ['Error no controlado.'];
-    const code = status === 400
-      ? 'PETICION_INCORRECTA'
-      : status === 401
-        ? 'NO_AUTORIZADO'
-        : status === 403
-          ? 'NO_PERMITIDO'
-          : 'ERROR_INTERNO';
+    const status = exception instanceof HttpException ? exception.getStatus() : HttpStatus.INTERNAL_SERVER_ERROR;
+    const details = exception instanceof HttpException && status === HttpStatus.BAD_REQUEST
+      ? this.httpExceptionDetails(exception)
+      : this.defaultDetails(status);
+    const code = this.codeForStatus(status);
     const body = response(code, undefined, details, req.header('x-correlation-id') || undefined);
     this.setErrorHeaders(res, body.codigo, body.mensaje, body.folio, body.info, details);
     res.status(status).json(body);
+  }
+
+  private codeForStatus(status: number): 'NO_AUTORIZADO' | 'NO_PERMITIDO' | 'PETICION_INCORRECTA' | 'SIN_RESULTADOS' | 'ERROR_INTERNO' {
+    if (status === HttpStatus.UNAUTHORIZED) return 'NO_AUTORIZADO';
+    if (status === HttpStatus.FORBIDDEN) return 'NO_PERMITIDO';
+    if (status === HttpStatus.BAD_REQUEST) return 'PETICION_INCORRECTA';
+    if (status === HttpStatus.NOT_FOUND) return 'SIN_RESULTADOS';
+    return 'ERROR_INTERNO';
+  }
+
+  private defaultDetails(status: number): string[] {
+    if (status === HttpStatus.BAD_REQUEST) return ['El cuerpo de la petición no cumple las validaciones requeridas.'];
+    if (status === HttpStatus.NOT_FOUND) return ['No existe informacion.'];
+    if (status === HttpStatus.UNAUTHORIZED || status === HttpStatus.FORBIDDEN) return ['Acceso denegado.'];
+    return ['Error no controlado.'];
+  }
+
+  private httpExceptionDetails(exception: HttpException): string[] {
+    const payload = exception.getResponse();
+    const message = typeof payload === 'object' && payload !== null && 'message' in payload
+      ? payload.message
+      : undefined;
+    const details = Array.isArray(message) ? message : typeof message === 'string' ? [message] : [];
+    return this.safeDetails(details, this.defaultDetails(HttpStatus.BAD_REQUEST));
+  }
+
+  private safeDetails(details: string | readonly string[] | undefined, fallback: string[]): string[] {
+    const values = Array.isArray(details) ? details : details ? [details] : [];
+    const safe = values.filter(value =>
+      typeof value === 'string' &&
+      value.length <= 250 &&
+      !/(password|token|secret|credential|authorization|cookie|private.?key|public.?key|symmetric.?key|hmac)/i.test(value)
+    );
+    return safe.length > 0 ? [...safe] : fallback;
   }
 
   private setErrorHeaders(res: Response, code: string, message: string, folio: string, info?: string, details?: string[]): void {
