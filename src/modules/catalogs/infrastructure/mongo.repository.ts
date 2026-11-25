@@ -1,9 +1,12 @@
 import { Inject, Injectable, OnModuleDestroy } from '@nestjs/common';
-import { MongoClient, type Collection, type Document } from 'mongodb';
+import { MongoClient, type Db } from 'mongodb';
 import type { AppConfig } from '../../../config/config';
-import type { CatalogItem, CountryNationality, AgeRange, Currency, OperationContext } from '../domain/models';
+import type { Currency, OperationContext } from '../domain/models';
 import type { CatalogKind, CatalogRepository } from '../domain/ports';
-import { mapCatalogDocument } from './catalog.mapper';
+import {
+  CatalogPersistenceOperations,
+  type CatalogCollection,
+} from './catalog.persistence';
 import { APP_CONFIG } from '../tokens';
 
 const keyMap: Record<CatalogKind, string> = {
@@ -18,33 +21,30 @@ const keyMap: Record<CatalogKind, string> = {
 @Injectable()
 export class MongoCatalogRepository implements CatalogRepository, OnModuleDestroy {
   private readonly client: MongoClient;
-  private readonly database;
+  private readonly database: Db;
+  private readonly persistence = new CatalogPersistenceOperations();
   constructor(@Inject(APP_CONFIG) private readonly config: AppConfig) {
     if (!config.mongoUri || !config.catalogsDb) throw new Error('Mongo configuration is required for MongoCatalogRepository');
     this.client = new MongoClient(config.mongoUri);
     this.database = this.client.db(config.catalogsDb);
   }
-  private collection(kind: CatalogKind): Collection<any> { return this.database.collection(this.config.collections[keyMap[kind]] as string); }
-  async find(kind: CatalogKind): Promise<readonly (CatalogItem | CountryNationality | AgeRange)[]> {
-    const collection = this.collection(kind);
-    const filter: any = kind === 'divisas' ? { _id: { $ne: 'OLP' } } : kind === 'identificaciones' ? { id_cliente_amigo: { $exists: true } } : {};
-    const sort: any = kind === 'paises' || kind === 'estados' ? { descripcion: 1 } : { _id: 1 };
-    if (kind === 'identificaciones') return (await collection.aggregate([{ $match: filter }, { $project: { _id: '$id_cliente_amigo', descripcion: 1, activo: 1 } }, { $sort: { _id: -1 } }]).toArray()).map(document => mapCatalogDocument(document, kind));
-    if (kind === 'estatusCotizacion') return (await collection.aggregate([{ $project: { _id: 0, descripcion: '$compra.estatus_banca', activo: { $literal: true } } }]).toArray()).map(document => mapCatalogDocument(document, kind));
-    return (await collection.find(filter).sort(sort).toArray()).map(document => mapCatalogDocument(document, kind));
+  private collection(kind: CatalogKind): CatalogCollection {
+    return this.database.collection(this.config.collections[keyMap[kind]] as string);
+  }
+  find(kind: CatalogKind) {
+    return this.persistence.find(kind, this.collection(kind));
   }
   async findCurrency(id: string): Promise<Currency | undefined> {
-    const document = await this.collection('divisas').findOne({ _id: id });
-    return document ? { id, descripcion: String(document.descripcion), activo: Boolean(document.activo), limites: (document.limites || []) as Currency['limites'] } : undefined;
+    return this.persistence.findCurrency(this.collection('divisas'), id);
   }
   async updateCurrencyStatus(id: string, activo: boolean): Promise<boolean> {
-    const result = await this.collection('divisas').updateOne({ _id: id }, { $set: { activo } });
-    return result.matchedCount > 0;
+    return this.persistence.updateCurrencyStatus(this.collection('divisas'), id, activo);
   }
   async createCurrency(currency: Currency, _context: OperationContext): Promise<boolean> {
-    try { await this.collection('divisas').insertOne({ _id: currency.id, descripcion: currency.descripcion, activo: false, limites: currency.limites }); return true; }
-    catch (error) { if (error instanceof Error && 'code' in error && error.code === 11000) return false; throw error; }
+    return this.persistence.createCurrency(this.collection('divisas'), currency, _context);
   }
-  async compensateCurrency(id: string, _context: OperationContext): Promise<boolean> { return (await this.collection('divisas').deleteOne({ _id: id })).deletedCount > 0; }
+  async compensateCurrency(id: string, _context: OperationContext): Promise<boolean> {
+    return this.persistence.compensateCurrency(this.collection('divisas'), id, _context);
+  }
   async onModuleDestroy(): Promise<void> { await this.client.close(); }
 }

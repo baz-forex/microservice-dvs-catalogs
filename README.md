@@ -161,6 +161,28 @@ pnpm test
 pnpm build
 ```
 
+### Herramientas de contrato y paridad
+
+`dist-tools/` contiene JavaScript generado para ejecutar herramientas que no
+forman parte del arranque del microservicio:
+
+- `dist-tools/tests/contract/catalog-contract.js` valida las 14 operaciones de
+  catálogos de la colección Bruno y confirma que no se publiquen rutas TEF.
+- `dist-tools/tests/parity/compare-readings.js` compara una ruta entre Java y
+  NestJS usando `src/common/normalizer.ts` para ignorar campos no deterministas.
+- `dist-tools/src/common/normalizer.js` es la versión compilada del normalizador
+  usado por la prueba de paridad.
+
+Se generan con:
+
+```bash
+pnpm build:tools
+```
+
+`dist-tools/` es una salida generada. No edites sus archivos manualmente ni los
+uses como fuente; realiza los cambios en `src/` o `tests/` y vuelve a ejecutar
+`pnpm build:tools` cuando necesites regenerarlos.
+
 Pruebas opcionales con dependencias externas:
 
 ```bash
