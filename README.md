@@ -5,11 +5,13 @@ legacy de `Portal-Divisas`.
 
 ## Requisitos
 
-- Node.js exactamente `v26.12.1`
-- pnpm `12.5.1`
-- NestJS `v11.x`
-- MongoDB o AWS DocumentDB cuando no se use memoria
-- AWS CLI y acceso a CodeArtifact para instalar las dependencias privadas
+| Requisito | Detalle |
+| --- | --- |
+| Node.js | Versión exacta `v26.12.1`. |
+| pnpm | Versión `12.5.1`. |
+| NestJS | Versión mayor `v11.x`. |
+| Base de datos | MongoDB o AWS DocumentDB cuando no se use memoria. |
+| AWS CLI y CodeArtifact | Requeridos para instalar las dependencias privadas. |
 
 Las versiones de Node.js y pnpm están fijadas en `package.json`. La versión de
 Node.js también está declarada en `.nvmrc` y `.node-version`. Las dependencias
@@ -38,10 +40,39 @@ pnpm --version  # 12.5.1
 `downloadeps.sh` configura temporalmente el acceso a CodeArtifact y limpia las
 credenciales al finalizar. No uses `pnpm install` directamente.
 
+## Configuración y levantamiento del servicio
+
+Configura estas variables en `.env` para definir el puerto, la URL base y el
+prefijo global de las rutas:
+
+| Variable | Valor de ejemplo | Descripción |
+| --- | --- | --- |
+| `MICROSERVICE_PORT` | `5050` | Puerto local donde escucha el servicio. |
+| `MICROSERVICE_PREFIX` | `/portal-divisas/configuraciones/catalogos` | Prefijo global de las URLs. |
+| `MICROSERVICE_URL` | `http://localhost:5050` | URL base del servicio. |
+| `MICROSERVICE_VERSION` | `1` | Versión que forma parte del prefijo global. |
+
+Ejemplo:
+
+```dotenv
+# MICROSERVICE PATH
+MICROSERVICE_PORT=5050
+MICROSERVICE_PREFIX=/portal-divisas/configuraciones/catalogos
+MICROSERVICE_URL=http://localhost:5050
+# MICROSERVICE_URL=https://coinshop-backend-dev.admin-proyectocoinpro.com
+MICROSERVICE_VERSION=1
+```
+
+Para levantar el servicio en modo desarrollo:
+
+```bash
+pnpm start:dev
+```
+
 ## Configuración
 
-La aplicación requiere `MICROSERVICE_PORT`. En el modo normal, también requiere
-la configuración de la base de datos activa.
+En el modo normal, la aplicación también requiere la configuración de la base de
+datos activa.
 
 ### Desarrollo con memoria
 
@@ -49,7 +80,6 @@ la configuración de la base de datos activa.
 
 ```dotenv
 NODE_ENV=development
-MICROSERVICE_PORT=3000
 USE_IN_MEMORY=true
 ```
 
@@ -59,7 +89,6 @@ También se activa automáticamente cuando `NODE_ENV=test`.
 
 ```dotenv
 NODE_ENV=development
-MICROSERVICE_PORT=3000
 DATABASE_ENGINE=mongodb
 MONGO_URI=mongodb://localhost:27017
 CATALOGS_DB=catalogs
@@ -67,21 +96,39 @@ CATALOGS_DB=catalogs
 
 ### DocumentDB
 
-Usa `DATABASE_ENGINE=documentdb` y configura `DOCUMENT_DB_DATABASE`,
-`DOCUMENT_DB_CONNECTION_ATTEMPTS`, `DOCUMENT_DB_CONNECTION_TIMEOUT`,
-`DOCUMENT_DB_CERTIFICATED_NAME`, `DOCUMENT_DB_CREDENTIALS_SECRET` y
-`DOCUMENT_DB_URI`. La validación local no sustituye la comprobación de red,
-certificados, secretos y permisos contra un clúster real.
+Selecciona el motor `documentdb` y configura las siguientes variables:
 
-`MICROSERVICE_PREFIX` y `MICROSERVICE_VERSION` forman el prefijo global de las
-URLs. Los nombres de las colecciones tienen valores legacy por defecto y pueden
+| Variable | Descripción |
+| --- | --- |
+| `DATABASE_ENGINE` | Debe tener el valor `documentdb`. |
+| `DOCUMENT_DB_URI` | URI de conexión al clúster DocumentDB. |
+| `DOCUMENT_DB_DATABASE` | Nombre de la base de datos de catálogos. |
+| `DOCUMENT_DB_CREDENTIALS_SECRET` | Referencia al secreto de credenciales que resolverá el rol AWS asignado. |
+| `DOCUMENT_DB_CERTIFICATED_NAME` | Nombre del certificado utilizado por la conexión. |
+| `DOCUMENT_DB_CONNECTION_ATTEMPTS` | Número de intentos de conexión. |
+| `DOCUMENT_DB_CONNECTION_TIMEOUT` | Tiempo de espera de la conexión. |
+
+Ejemplo mínimo:
+
+```dotenv
+DATABASE_ENGINE=documentdb
+DOCUMENT_DB_URI=<uri-del-cluster>
+DOCUMENT_DB_DATABASE=<nombre-de-la-base>
+DOCUMENT_DB_CREDENTIALS_SECRET=<secreto-en-secrets-manager>
+DOCUMENT_DB_CERTIFICATED_NAME=<nombre-del-certificado>
+DOCUMENT_DB_CONNECTION_ATTEMPTS=<intentos>
+DOCUMENT_DB_CONNECTION_TIMEOUT=<timeout>
+```
+
+La validación local no sustituye la comprobación de red, certificados, secretos
+y permisos contra un clúster real. Consulta la
+[guía de validación operativa de DocumentDB](docs/operations/documentdb-validation.md)
+antes de un despliegue.
+
+Los nombres de las colecciones tienen valores legacy por defecto y pueden
 sobrescribirse mediante `.env.example`.
 
 ## Ejecución
-
-```bash
-pnpm start:dev
-```
 
 Para ejecutar la compilación:
 
@@ -90,9 +137,9 @@ pnpm build
 pnpm start
 ```
 
-Con `MICROSERVICE_URL`, `MICROSERVICE_PREFIX` y
-`MICROSERVICE_VERSION` configurados, las URLs se construyen a partir de esos
-valores. Sin prefijo adicional, la aplicación expone:
+Las URLs se construyen a partir de `MICROSERVICE_URL`,
+`MICROSERVICE_PREFIX` y `MICROSERVICE_VERSION`. Sin prefijo adicional, la
+aplicación expone:
 
 - Health: `GET /health`
 - Swagger UI: `GET /swagger`
