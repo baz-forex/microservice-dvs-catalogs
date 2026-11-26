@@ -1,13 +1,9 @@
-import { CanActivate, ExecutionContext, ForbiddenException, Inject, Injectable, UnauthorizedException } from '@nestjs/common';
+import { CanActivate, ExecutionContext, Inject, Injectable } from '@nestjs/common';
 import { ProxyAuthGuard } from '@gs/proxy';
 import type { Request } from 'express';
 import { CatalogsError } from '../../../common/errors';
 import type { AppConfig } from '../../../config/config';
 import { APP_CONFIG } from '../tokens';
-
-export class CorporateAccessDeniedException extends ForbiddenException {
-  constructor() { super('Acceso denegado.'); }
-}
 
 @Injectable()
 export class CorporateProxyGuard implements CanActivate {
@@ -17,13 +13,6 @@ export class CorporateProxyGuard implements CanActivate {
   ) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
-    const request = context.switchToHttp().getRequest<Request>();
-    if (this.config.nodeEnv === 'test') {
-      if (!request.header(this.config.tokenHeader)) throw new UnauthorizedException('Acceso denegado.');
-      if (!request.header(this.config.accessHeader)) throw new CorporateAccessDeniedException();
-      return true;
-    }
-    if (!request.header(this.config.accessHeader)) throw new CorporateAccessDeniedException();
     return this.proxyAuthGuard.canActivate(context);
   }
 }
