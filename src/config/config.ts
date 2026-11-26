@@ -15,6 +15,8 @@ export interface AppConfig {
   catalogsDb?: string;
   tokenHeader: string;
   accessHeader: string;
+  proxyHeaderName: string;
+  securityHeaderName: string;
   verificationHeader?: string;
   logLevel: string;
   collections: Record<string, string>;
@@ -43,7 +45,7 @@ function normalizePath(value: string): string {
 function normalizeVersion(value: string): string {
   const version = value.trim().replace(/^\/+|\/+$/g, '');
   if (!version) return '';
-  return version.startsWith('v') ? version : `v${version}`;
+  return version.startsWith('v') ? version.slice(1) : version;
 }
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
@@ -77,9 +79,15 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     throw new Error('MICROSERVICE_PORT must be a valid TCP port');
   }
   const microservicePrefix = normalizePath(env.MICROSERVICE_PREFIX || '');
-  const microserviceVersion = normalizeVersion(env.MICROSERVICE_VERSION || '');
-  const microservicePath = `${microservicePrefix}/${microserviceVersion}`.replace(/\/+/g, '/').replace(/\/$/, '');
+  const microserviceVersion = normalizeVersion(env.MICROSERVICE_VERSION || '1') || '1';
+  const microservicePath = `${microservicePrefix}/v${microserviceVersion}`.replace(/\/+/g, '/').replace(/\/$/, '');
   const microserviceUrl = (env.MICROSERVICE_URL?.trim() || `http://localhost:${port}`).replace(/\/+$/, '');
+  const proxyHeaderName = env.PROXY_HEADER_NAME?.trim()
+    || env.PROXY_TOKEN_HEADER?.trim()
+    || 'token';
+  const securityHeaderName = env.SECURITY_HEADER_NAME?.trim()
+    || env.PROXY_ACCESS_HEADER?.trim()
+    || 'x-id-acceso';
 
   return {
     nodeEnv: env.NODE_ENV || 'development',
@@ -92,8 +100,10 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     databaseEngine,
     ...(env.MONGO_URI?.trim() ? { mongoUri: env.MONGO_URI.trim() } : {}),
     ...(env.CATALOGS_DB?.trim() ? { catalogsDb: env.CATALOGS_DB.trim() } : {}),
-    tokenHeader: env.PROXY_TOKEN_HEADER?.trim() || 'token',
-    accessHeader: env.PROXY_ACCESS_HEADER?.trim() || 'x-id-acceso',
+    tokenHeader: proxyHeaderName,
+    accessHeader: securityHeaderName,
+    proxyHeaderName,
+    securityHeaderName,
     ...(env.PROXY_VERIFICATION_HEADER?.trim() ? { verificationHeader: env.PROXY_VERIFICATION_HEADER.trim() } : {}),
     logLevel: env.LOG_LEVEL || 'info',
     collections

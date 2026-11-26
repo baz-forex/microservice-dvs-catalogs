@@ -28,6 +28,15 @@ errores usan el código HTTP en `codigo`, `mensaje`, `folio`, `info` y
 `detalles`. `folio`, timestamps, IDs de auditoría y correlation IDs no son
 comparables; cualquier otro cambio es una diferencia funcional.
 
+Los `401` generados antes del controlador por `ProxyAuthGuard` o `KeysGuard`
+son la excepción corporativa: usan el código
+`401.Portal-Divisas-Configuraciones-Catalogos.401401`, un folio `ObjectId`,
+la URL de información correspondiente y la propiedad singular `detalle`.
+El detalle conserva el mensaje público original, tanto en el body como en
+`x-detalle`; `x-codigo`, `x-mensaje`, `x-folio` y `x-info` repiten el envelope.
+Los errores de validación, ausencia de información y negocio conservan
+`Portal-Divisas` y `detalles`.
+
 ## Seguridad
 
 El gateway/proxy verifica `token` y `x-id-acceso`. Las solicitudes Bruno usan

@@ -173,6 +173,8 @@ GET /portal-divisas/configuraciones/catalogos/v1/status
 ```
 
 `/health` retorna un estado básico `Ok`. `/status` retorna un resultado vacío en la versión `0.1.1`.
+Estos endpoints no representan readiness: no comprueban MongoDB, DocumentDB,
+SQS ni APIs externas.
 
 ### Limitaciones de `@gs/health@0.1.1`
 
@@ -370,6 +372,15 @@ SECURITY_ENCRYPTION_HMACKEY=<secreto>
 ```
 
 `PROXY_AUTH_USER`, `PROXY_AUTH_PASSWORD`, `PROXY_AUTH_URL`, `COMMONS_APIGEE_URL` y `SECURITY_PGP_PASSPHRASE` deben agregarse cuando el flujo concreto los utilice.
+
+En este microservicio `HttpModule` queda disponible desde `CommonModule`, pero no
+se configura con una URL o credencial global. Cada adaptador de infraestructura
+que consuma una API externa debe definir su propio `baseURL`, timeout y headers,
+traducir la respuesta a un puerto y evitar importar HTTP desde `domain`.
+
+El smoke operativo usa `PORT` para la escucha local y construye la ruta de health
+con `MICROSERVICE_PREFIX` y `MICROSERVICE_VERSION`; la respuesta esperada es
+`"Ok"`, no una readiness de dependencias.
 
 ## 10. Orden recomendado de implementación
 

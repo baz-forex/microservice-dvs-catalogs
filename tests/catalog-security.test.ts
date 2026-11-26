@@ -6,6 +6,10 @@ import { firstValueFrom, of } from 'rxjs';
 import { CatalogsController } from '../src/modules/catalogs/presentation/catalogs.controller';
 import { CatalogRequestEncryption, CatalogResponseEncryption } from '../src/modules/catalogs/presentation/catalog-crypto.dto';
 import { CatalogEncryptionInterceptor } from '../src/modules/catalogs/presentation/catalog-encryption.interceptor';
+import { CorporateProxyGuard } from '../src/modules/catalogs/infrastructure/proxy.guard';
+import { CorporateKeysGuard } from '../src/modules/catalogs/infrastructure/keys.guard';
+import { FailedProxyAuthException } from '@gs/proxy';
+import { UnauthorizedCustomException } from '@gs/errors';
 
 describe('catalog security boundary', () => {
   it('keeps encryption metadata separate from the Portal-Divisas envelope', () => {
@@ -15,6 +19,92 @@ describe('catalog security boundary', () => {
     expect(Reflect.getMetadata('encryptionClass', handler)).toBe(CatalogResponseEncryption);
     expect(Reflect.getMetadata('design:type', CatalogRequestEncryption.prototype, 'id')).toBe(String);
     expect(Reflect.getMetadata('design:type', CatalogResponseEncryption.prototype, 'descripcion')).toBe(String);
+  });
+
+  it('keeps the controller guard before the route encryption guard', async () => {
+    const controllerGuards = Reflect.getMetadata('__guards__', CatalogsController);
+    const routeGuards = Reflect.getMetadata('__guards__', CatalogsController.prototype.getCurrencies);
+
+    expect(controllerGuards).toEqual([CorporateProxyGuard]);
+    expect(routeGuards).toEqual([CorporateKeysGuard]);
+
+    const proxyAuthGuard = { canActivate: vi.fn().mockResolvedValue(true) };
+    const guard = new CorporateProxyGuard(proxyAuthGuard as never, {
+      nodeEnv: 'test',
+      tokenHeader: 'token',
+      accessHeader: 'x-id-acceso'
+    } as never);
+    const request = { header: vi.fn((name: string) => name === 'token' ? 'synthetic-token' : undefined) };
+
+    await expect(guard.canActivate({
+      switchToHttp: () => ({ getRequest: () => request })
+    } as never)).resolves.toBe(true);
+    expect(proxyAuthGuard.canActivate).toHaveBeenCalledTimes(1);
+  });
+
+  it('delegates non-synthetic proxy authentication without validating access locally', async () => {
+    const proxyAuthGuard = { canActivate: vi.fn().mockResolvedValue(true) };
+    const guard = new CorporateProxyGuard(proxyAuthGuard as never, {
+      nodeEnv: 'development',
+      tokenHeader: 'token',
+      accessHeader: 'x-id-acceso'
+    } as never);
+    const request = { header: vi.fn().mockReturnValue(undefined) };
+
+    await expect(guard.canActivate({
+      switchToHttp: () => ({ getRequest: () => request })
+    } as never)).resolves.toBe(true);
+    expect(proxyAuthGuard.canActivate).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps the original proxy authentication exception for invalid access', async () => {
+    const proxyFailure = new FailedProxyAuthException();
+    const proxyAuthGuard = { canActivate: vi.fn().mockRejectedValue(proxyFailure) };
+    const guard = new CorporateProxyGuard(proxyAuthGuard as never, {
+      nodeEnv: 'development',
+      tokenHeader: 'token',
+      accessHeader: 'x-id-acceso'
+    } as never);
+
+    await expect(guard.canActivate({
+      switchToHttp: () => ({ getRequest: () => ({ header: vi.fn().mockReturnValue('invalid-token') }) })
+    } as never)).rejects.toBe(proxyFailure);
+  });
+
+  it('normalizes an untyped key-service failure without exposing its cause', async () => {
+    const guard = new CorporateKeysGuard({
+      getKeys: vi.fn().mockRejectedValue(new Error('internal network detail'))
+    } as never);
+
+    await expect(guard.canActivate({
+      switchToHttp: () => ({ getRequest: () => ({}) })
+    } as never)).rejects.toSatisfy((error: unknown) => {
+      expect(error).toBeInstanceOf(UnauthorizedCustomException);
+      expect((error as UnauthorizedCustomException).details).toEqual([
+        'Ocurrió un error al consultar las llaves.'
+      ]);
+      expect((error as Error).message).not.toContain('internal network detail');
+      return true;
+    });
+  });
+
+  it('rejects incomplete key material before the controller boundary', async () => {
+    const guard = new CorporateKeysGuard({
+      getKeys: vi.fn().mockResolvedValue({
+        privateKey: undefined,
+        publicKey: 'public-key',
+        symmetricKey: 'symmetric-key',
+        hmacKey: 'hmac-key'
+      })
+    } as never);
+    const request: Record<string, unknown> = {};
+
+    await expect(guard.canActivate({
+      switchToHttp: () => ({ getRequest: () => request })
+    } as never)).rejects.toMatchObject({
+      status: 401,
+      details: ['Ocurrió un error al consultar las llaves.']
+    });
   });
 
   it('decrypts request catalog values and encrypts only protected response values', async () => {
