@@ -31,14 +31,21 @@ import { UseCatalogEncryption } from "./catalog-encryption.decorator";
 import { response, type ApiResponse } from "../../../common/response";
 import { noResults } from "../../../common/errors";
 
+const proxyHeader = process.env.PROXY_HEADER_NAME?.trim()
+  || process.env.PROXY_TOKEN_HEADER?.trim()
+  || "token";
+const securityHeader = process.env.SECURITY_HEADER_NAME?.trim()
+  || process.env.PROXY_ACCESS_HEADER?.trim()
+  || "x-id-acceso";
+
 @ApiTags("Catalogos")
 @ApiHeader({
-  name: "token",
+  name: proxyHeader,
   required: true,
   description: "Verified by the corporate proxy; never log its value",
 })
 @ApiHeader({
-  name: "x-id-acceso",
+  name: securityHeader,
   required: true,
   description: "Verified by the corporate proxy; never log its value",
 })

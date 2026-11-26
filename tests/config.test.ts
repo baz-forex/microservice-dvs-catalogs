@@ -82,7 +82,23 @@ describe('configuration validation', () => {
   it('uses the legacy proxy header names by default', () => {
     const config = loadConfig({ NODE_ENV: 'test', MICROSERVICE_PORT: '5050' });
     expect({ token: config.tokenHeader, access: config.accessHeader }).toEqual({ token: 'token', access: 'x-id-acceso' });
+    expect(config.microservicePath).toBe('/v1');
     expect(config.collections.CATALOG_CURRENCIES_COLLECTION).toBe('catMonedas');
+  });
+  it('normalizes the prefix, URI version and configurable corporate headers', () => {
+    const config = loadConfig({
+      NODE_ENV: 'test',
+      MICROSERVICE_PORT: '5050',
+      MICROSERVICE_PREFIX: '/portal-divisas/configuraciones/catalogos/',
+      MICROSERVICE_VERSION: 'v2',
+      PROXY_HEADER_NAME: 'x-proxy-token',
+      SECURITY_HEADER_NAME: 'x-security-access'
+    });
+    expect(config.microservicePrefix).toBe('/portal-divisas/configuraciones/catalogos');
+    expect(config.microserviceVersion).toBe('2');
+    expect(config.microservicePath).toBe('/portal-divisas/configuraciones/catalogos/v2');
+    expect(config.tokenHeader).toBe('x-proxy-token');
+    expect(config.accessHeader).toBe('x-security-access');
   });
   it('requires the microservice port', () => {
     expect(() => loadConfig({ NODE_ENV: 'test' })).toThrow('MICROSERVICE_PORT');

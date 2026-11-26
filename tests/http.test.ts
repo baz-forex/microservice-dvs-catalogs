@@ -2,6 +2,7 @@ import request from 'supertest';
 import { ConfigService } from '@nestjs/config';
 import { HMACService, SymmetricGCMcryptoService } from '@gs/crypto';
 import { createApplication } from '../src/main';
+import { CorporateKeysGuard } from '../src/modules/catalogs/infrastructure/keys.guard';
 
 const syntheticKeys = {
   symmetricKey: Buffer.alloc(32, 7).toString('base64'),
@@ -22,20 +23,28 @@ function encrypt(value: string, field: string): string {
 }
 
 describe('Catalogos HTTP smoke', () => {
-  it('exposes health and protects catalog routes', async () => {
+  it('exposes versioned health/status and protects catalog routes', async () => {
     const { app, config } = await createApplication();
     await app.init();
+    expect(app.get(CorporateKeysGuard)).toBeInstanceOf(CorporateKeysGuard);
     const basePath = config.microservicePath;
-    await request(app.getHttpServer()).get(`${basePath}/health`).expect(200).expect({ status: 'ok', service: 'microservice-dvs-catalogs' });
+    await request(app.getHttpServer()).get(`${basePath}/health`).expect(200).expect('Ok');
+    await request(app.getHttpServer()).get(`${basePath}/status`).expect(200).expect({});
+    await request(app.getHttpServer()).get(`${basePath}/readiness`).expect(404);
     const unauthorized = await request(app.getHttpServer()).get(`${basePath}/api/catalogos/divisas`).expect(401);
-    expect(unauthorized.headers['x-codigo']).toBe('401.Portal-Divisas.401');
-    const forbidden = await request(app.getHttpServer()).get(`${basePath}/api/catalogos/divisas`).set('token', 'synthetic-token').expect(403);
-    expect(forbidden.headers['x-codigo']).toBe('403.Portal-Divisas.403');
+    expect(unauthorized.headers['x-codigo']).toBe('401.Portal-Divisas-Configuraciones-Catalogos.401401');
+    expect(unauthorized.body.detalle).toEqual(expect.any(Array));
+    const missingAccess = await request(app.getHttpServer()).get(`${basePath}/api/catalogos/divisas`).set('token', 'synthetic-token').expect(401);
+    expect(missingAccess.headers['x-codigo']).toBe('401.Portal-Divisas-Configuraciones-Catalogos.401401');
+    expect(missingAccess.body.detalle).toEqual([
+      'El x-id-acceso está expirado o no es válido, favor de solicitar uno nuevo'
+    ]);
     const notFound = await request(app.getHttpServer()).get(`${basePath}/api/catalogos/divisas`).set('token', 'synthetic-token').set('x-id-acceso', 'synthetic-access').expect(404);
     expect(notFound.body).toMatchObject({
       codigo: '404.Portal-Divisas.404',
       mensaje: 'No existe información.'
     });
+    expect(notFound.body).not.toHaveProperty('detalle');
     await request(app.getHttpServer()).get(`${basePath}/api/tef/catOperaciones`).set('token', 'synthetic-token').set('x-id-acceso', 'synthetic-access').expect(404);
     const invalid = await request(app.getHttpServer())
       .put(`${basePath}/api/catalogos/divisas`)
@@ -47,6 +56,7 @@ describe('Catalogos HTTP smoke', () => {
       codigo: '400.Portal-Divisas.400',
       mensaje: 'Petición no válida.'
     });
+    expect(invalid.body).not.toHaveProperty('detalle');
     expect(invalid.body.detalles).toEqual(expect.arrayContaining([
       expect.stringContaining('activo'),
       expect.stringContaining('unexpected')
@@ -78,6 +88,7 @@ describe('Catalogos HTTP smoke', () => {
       codigo: '200.Portal-Divisas.200',
       mensaje: 'Operación exitosa.'
     });
+    expect(result.body).not.toHaveProperty('detalle');
     await app.close();
   });
 });

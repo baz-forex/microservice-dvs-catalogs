@@ -1,6 +1,6 @@
 import 'reflect-metadata';
 import { NestFactory } from '@nestjs/core';
-import { ValidationPipe } from '@nestjs/common';
+import { ValidationPipe, VersioningType } from '@nestjs/common';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import { AppModule } from './app.module';
 import { loadConfig } from './config/config';
@@ -11,8 +11,8 @@ import { createValidationException } from './common/validation';
 
 export async function createApplication() {
   const config = loadConfig();
-  process.env.PROXY_HEADER_NAME ||= config.tokenHeader;
-  process.env.SECURITY_HEADER_NAME ||= config.accessHeader;
+  process.env.PROXY_HEADER_NAME ||= config.proxyHeaderName;
+  process.env.SECURITY_HEADER_NAME ||= config.securityHeaderName;
   const logger = new StructuredLogger();
   const app = await NestFactory.create(AppModule, { logger });
   app.use(correlationMiddleware);
@@ -25,16 +25,22 @@ export async function createApplication() {
     exceptionFactory: createValidationException
   }));
   app.useGlobalFilters(new HttpExceptionFilter());
-  if (config.microservicePath) app.setGlobalPrefix(config.microservicePath);
+  if (config.microservicePrefix) app.setGlobalPrefix(config.microservicePrefix);
+  app.enableVersioning({
+    type: VersioningType.URI,
+    defaultVersion: config.microserviceVersion
+  });
   const document = new DocumentBuilder()
     .setTitle('Catalogos Divisas')
     .setDescription('Legacy-compatible reference catalogs API')
+    .addServer(`${config.microserviceUrl}${config.microservicePath}`)
     .setVersion('1.0')
-    .addApiKey({ type: 'apiKey', name: config.tokenHeader, in: 'header' }, 'proxy-token')
-    .addApiKey({ type: 'apiKey', name: config.accessHeader, in: 'header' }, 'proxy-access')
+    .addApiKey({ type: 'apiKey', name: config.proxyHeaderName, in: 'header' }, 'proxy-token')
+    .addApiKey({ type: 'apiKey', name: config.securityHeaderName, in: 'header' }, 'proxy-access')
     .build();
-  SwaggerModule.setup('swagger', app, SwaggerModule.createDocument(app, document), {
-    useGlobalPrefix: Boolean(config.microservicePath)
+  const swaggerPath = `${config.microservicePath.replace(/^\/+/, '')}/swagger`;
+  SwaggerModule.setup(swaggerPath, app, SwaggerModule.createDocument(app, document), {
+    useGlobalPrefix: false
   });
   return { app, config, logger };
 }

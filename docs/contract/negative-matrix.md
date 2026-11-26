@@ -2,8 +2,8 @@
 
 | Escenario | Preparación sintética | Resultado esperado |
 |---|---|---|
-| `token` ausente | solo `x-id-acceso` | 401 `NO_AUTORIZADO`, no llega al caso de uso |
-| `x-id-acceso` ausente | solo `token` | 403 `NO_PERMITIDO`, no llega al caso de uso |
+| `token` ausente | solo `x-id-acceso` | 401 corporativo `401.Portal-Divisas-Configuraciones-Catalogos.401401`, conserva el detalle de `ProxyAuthGuard`, no llega al caso de uso |
+| `x-id-acceso` ausente | solo `token` | 401 corporativo `401.Portal-Divisas-Configuraciones-Catalogos.401401`, conserva el detalle de `KeysGuard`, no llega al caso de uso |
 | payload PUT inválido | sin `id` o `activo` no booleano | 400 `PETICION_INCORRECTA` |
 | payload POST inválido | sin `id` o descripción vacía | 400, sin escritura |
 | divisa inexistente | PUT con id sintético ausente | 404 `SIN_RESULTADOS` |

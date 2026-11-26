@@ -1,9 +1,16 @@
+import 'reflect-metadata';
 import { DocumentDBModule } from '@gs/documentdb';
+import { CryptoModule } from '@gs/crypto';
+import { HealthModule } from '@gs/health';
+import { ProxyModule } from '@gs/proxy';
+import { HttpModule } from '@nestjs/axios';
 import { getConnectionToken } from '@nestjs/mongoose';
 import { CatalogsModule } from '../src/modules/catalogs/catalogs.module';
+import { CommonModule } from '../src/modules/common';
 import { InMemoryCatalogRepository } from '../src/modules/catalogs/infrastructure/in-memory.repository';
 import { DocumentDbCatalogRepository } from '../src/modules/catalogs/infrastructure/documentdb.repository';
 import { MongoCatalogRepository } from '../src/modules/catalogs/infrastructure/mongo.repository';
+import { CorporateKeysGuard } from '../src/modules/catalogs/infrastructure/keys.guard';
 import { CATALOG_REPOSITORY } from '../src/modules/catalogs/tokens';
 
 const environmentKeys = [
@@ -43,6 +50,22 @@ function repositoryProvider(dynamicModule: ReturnType<typeof CatalogsModule.regi
 }
 
 describe('catalog persistence composition', () => {
+  it('registers transversal integrations once in the global common module', () => {
+    const imports = Reflect.getMetadata('imports', CommonModule) as unknown[];
+    const exports = Reflect.getMetadata('exports', CommonModule) as unknown[];
+
+    expect(imports).toEqual(expect.arrayContaining([
+      HttpModule,
+      HealthModule,
+      ProxyModule,
+      CryptoModule
+    ]));
+    expect(imports).toHaveLength(5);
+    expect(Reflect.getMetadata('controllers', CommonModule)).toEqual([]);
+    expect(Reflect.getMetadata('providers', CommonModule)).toEqual([]);
+    expect(exports).toEqual([HttpModule, HealthModule, ProxyModule, CryptoModule]);
+  });
+
   it('registers only the MongoDB repository for MongoDB', () => {
     withEnvironment({
       NODE_ENV: 'production',
@@ -96,6 +119,7 @@ describe('catalog persistence composition', () => {
 
       expect(provider.useClass).toBe(InMemoryCatalogRepository);
       expect((dynamicModule.imports || []).some((item: any) => item?.module === DocumentDBModule)).toBe(false);
+      expect(dynamicModule.providers).toContain(CorporateKeysGuard);
     });
   });
 });
