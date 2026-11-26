@@ -3,6 +3,7 @@ import { HttpCustomException } from '@gs/errors';
 import type { Response, Request } from 'express';
 import { CatalogsError } from './errors';
 import { response } from './response';
+import { parseCorporateUnauthorizedError, sanitizePublicDetails } from './corporate-error';
 
 @Catch()
 export class HttpExceptionFilter implements ExceptionFilter {
@@ -12,6 +13,12 @@ export class HttpExceptionFilter implements ExceptionFilter {
     const req = ctx.getRequest<Request>();
     if (exception instanceof HttpCustomException) {
       const status = exception.getStatus();
+      if (status === HttpStatus.UNAUTHORIZED) {
+        const body = parseCorporateUnauthorizedError(exception.details);
+        this.setErrorHeaders(res, body.codigo, body.mensaje, body.folio, body.info, body.detalle);
+        res.status(HttpStatus.UNAUTHORIZED).json(body);
+        return;
+      }
       const code = this.codeForStatus(status);
       const details = this.safeDetails(exception.details, this.defaultDetails(status));
       const body = response(code, undefined, details, req.header('x-correlation-id') || undefined);
@@ -61,16 +68,17 @@ export class HttpExceptionFilter implements ExceptionFilter {
   }
 
   private safeDetails(details: string | readonly string[] | undefined, fallback: string[]): string[] {
-    const values = Array.isArray(details) ? details : details ? [details] : [];
-    const safe = values.filter(value =>
-      typeof value === 'string' &&
-      value.length <= 250 &&
-      !/(password|token|secret|credential|authorization|cookie|private.?key|public.?key|symmetric.?key|hmac)/i.test(value)
-    );
-    return safe.length > 0 ? [...safe] : fallback;
+    return sanitizePublicDetails(details, fallback);
   }
 
-  private setErrorHeaders(res: Response, code: string, message: string, folio: string, info?: string, details?: string[]): void {
+  private setErrorHeaders(
+    res: Response,
+    code: string,
+    message: string,
+    folio: string,
+    info?: string,
+    details?: readonly string[]
+  ): void {
     res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
     res.setHeader('x-codigo', code);
     res.setHeader('x-mensaje', message);

@@ -4,11 +4,12 @@ import { response } from '../src/common/response';
 import { StructuredLogger } from '../src/common/logger';
 
 describe('baseline smoke', () => {
-  it('loads safe in-memory configuration with legacy headers', () => {
+  it('loads safe in-memory configuration with legacy headers and version', () => {
     const config = loadConfig({ NODE_ENV: 'test', MICROSERVICE_PORT: '5050' });
     expect(config.useInMemory).toBe(true);
     expect(config.tokenHeader).toBe('token');
     expect(config.accessHeader).toBe('x-id-acceso');
+    expect(config.microservicePath).toBe('/v1');
   });
 
   it('creates all four legacy currency limits', () => {

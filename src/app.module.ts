@@ -1,8 +1,7 @@
 import { Module } from '@nestjs/common';
 import { APP_INTERCEPTOR } from '@nestjs/core';
-import { HealthModule } from '@gs/health';
-import { HealthController } from './health/health.controller';
 import { CatalogsModule } from './modules/catalogs/catalogs.module';
+import { CommonModule } from './modules/common';
 import { MetricsInterceptor } from './common/metrics.interceptor';
 import { MetricsSink } from './common/metrics';
 import { loadConfig } from './config/config';
@@ -16,8 +15,7 @@ const monitoringModules = process.env.AWS_LOG_ENABLED === 'true'
 const config = loadConfig();
 
 @Module({
-  imports: [HealthModule, CatalogsModule.register({ database: config.databaseEngine }), ...monitoringModules],
-  controllers: [HealthController],
+  imports: [CommonModule, CatalogsModule.register({ database: config.databaseEngine }), ...monitoringModules],
   providers: [MetricsSink, { provide: APP_INTERCEPTOR, useClass: MetricsInterceptor }]
 })
 export class AppModule {}
