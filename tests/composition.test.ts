@@ -12,6 +12,14 @@ import { DocumentDbCatalogRepository } from '../src/modules/catalogs/infrastruct
 import { MongoCatalogRepository } from '../src/modules/catalogs/infrastructure/mongo.repository';
 import { CorporateKeysGuard } from '../src/modules/catalogs/infrastructure/keys.guard';
 import { CATALOG_REPOSITORY } from '../src/modules/catalogs/tokens';
+import { CacheService } from '../src/common/cache.service';
+import { AppModule } from '../src/app.module';
+import {
+  AllExceptionsFilterProvider,
+  ResponseInterceptorProvider,
+  SerializerInterceptorProvider
+} from '../src/common/providers';
+import { APP_FILTER, APP_INTERCEPTOR } from '@nestjs/core';
 
 const environmentKeys = [
   'NODE_ENV',
@@ -62,8 +70,20 @@ describe('catalog persistence composition', () => {
     ]));
     expect(imports).toHaveLength(5);
     expect(Reflect.getMetadata('controllers', CommonModule)).toEqual([]);
-    expect(Reflect.getMetadata('providers', CommonModule)).toEqual([]);
-    expect(exports).toEqual([HttpModule, HealthModule, ProxyModule, CryptoModule]);
+    expect(Reflect.getMetadata('providers', CommonModule)).toEqual([CacheService]);
+    expect(exports).toEqual([HttpModule, HealthModule, ProxyModule, CryptoModule, CacheService]);
+  });
+
+  it('registers global providers once in the application module', () => {
+    const providers = Reflect.getMetadata('providers', AppModule) as any[];
+
+    expect(providers).toEqual(expect.arrayContaining([
+      AllExceptionsFilterProvider,
+      ResponseInterceptorProvider,
+      SerializerInterceptorProvider
+    ]));
+    expect(providers.filter(provider => provider?.provide === APP_FILTER)).toHaveLength(1);
+    expect(providers.filter(provider => provider?.provide === APP_INTERCEPTOR)).toHaveLength(3);
   });
 
   it('registers only the MongoDB repository for MongoDB', () => {

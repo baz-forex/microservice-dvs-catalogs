@@ -80,10 +80,25 @@ describe('configuration validation', () => {
     }).useInMemory).toBe(true);
   });
   it('uses the legacy proxy header names by default', () => {
-    const config = loadConfig({ NODE_ENV: 'test', MICROSERVICE_PORT: '5050' });
+    const config = loadConfig({
+      NODE_ENV: 'test',
+      MICROSERVICE_PORT: '5050',
+      CATALOG_CURRENCIES_COLLECTION: 'configured-currencies'
+    });
     expect({ token: config.tokenHeader, access: config.accessHeader }).toEqual({ token: 'token', access: 'x-id-acceso' });
     expect(config.microservicePath).toBe('/v1');
-    expect(config.collections.CATALOG_CURRENCIES_COLLECTION).toBe('catMonedas');
+    expect(config.collections.CATALOG_CURRENCIES_COLLECTION).toBe('configured-currencies');
+  });
+  it('configures the response serializer with the transversal defaults', () => {
+    expect(loadConfig({
+      NODE_ENV: 'test',
+      MICROSERVICE_PORT: '5050'
+    }).serializer).toEqual({
+      excludePrefixes: ['_'],
+      enableCircularCheck: true,
+      excludeExtraneousValues: true,
+      exposeDefaultValues: true
+    });
   });
   it('normalizes the prefix, URI version and configurable corporate headers', () => {
     const config = loadConfig({
