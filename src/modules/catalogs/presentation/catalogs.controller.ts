@@ -28,7 +28,6 @@ import {
   CatalogResponseEncryption,
 } from "./catalog-crypto.dto";
 import { UseCatalogEncryption } from "./catalog-encryption.decorator";
-import { response, type ApiResponse } from "../../../common/response";
 import { noResults } from "../../../common/errors";
 
 const proxyHeader = process.env.PROXY_HEADER_NAME?.trim()
@@ -61,10 +60,10 @@ export class CatalogsController {
     private readonly updateCurrencyUseCase: UpdateCurrencyUseCase,
   ) {}
 
-  private async list(kind: CatalogKind): Promise<ApiResponse> {
+  private async list(kind: CatalogKind): Promise<unknown> {
     const result = await this.listCatalogUseCase.execute(kind);
     if (result.empty) throw noResults();
-    return response("OK", result.value);
+    return result.value;
   }
 
   @Get("paises")
@@ -72,7 +71,7 @@ export class CatalogsController {
   @ApiSecurity("x-id-acceso")
   @HttpCode(HttpStatus.OK)
   @UseCatalogEncryption(CatalogRequestEncryption, CatalogResponseEncryption)
-  getCountries(): Promise<ApiResponse> {
+  getCountries(): Promise<unknown> {
     return this.list("paises");
   }
   @Get("estados")
@@ -80,7 +79,7 @@ export class CatalogsController {
   @ApiSecurity("x-id-acceso")
   @HttpCode(HttpStatus.OK)
   @UseCatalogEncryption(CatalogRequestEncryption, CatalogResponseEncryption)
-  getStates(): Promise<ApiResponse> {
+  getStates(): Promise<unknown> {
     return this.list("estados");
   }
   @Get("divisas")
@@ -88,7 +87,7 @@ export class CatalogsController {
   @ApiSecurity("x-id-acceso")
   @HttpCode(HttpStatus.OK)
   @UseCatalogEncryption(CatalogRequestEncryption, CatalogResponseEncryption)
-  getCurrencies(): Promise<ApiResponse> {
+  getCurrencies(): Promise<unknown> {
     return this.list("divisas");
   }
   @Get("identificaciones")
@@ -96,7 +95,7 @@ export class CatalogsController {
   @ApiSecurity("x-id-acceso")
   @HttpCode(HttpStatus.OK)
   @UseCatalogEncryption(CatalogRequestEncryption, CatalogResponseEncryption)
-  getIdentifications(): Promise<ApiResponse> {
+  getIdentifications(): Promise<unknown> {
     return this.list("identificaciones");
   }
   @Get("estatus-cotizacion")
@@ -104,7 +103,7 @@ export class CatalogsController {
   @HttpCode(HttpStatus.OK)
   @UseCatalogEncryption(CatalogRequestEncryption, CatalogResponseEncryption)
   @ApiOperation({ summary: "Devuelve catalogo de estatus de cotizacion" })
-  getQuoteStatus(): Promise<ApiResponse> {
+  getQuoteStatus(): Promise<unknown> {
     return this.list("estatusCotizacion");
   }
   @Get("TipoOperacion")
@@ -112,7 +111,7 @@ export class CatalogsController {
   @ApiSecurity("x-id-acceso")
   @HttpCode(HttpStatus.OK)
   @UseCatalogEncryption(CatalogRequestEncryption, CatalogResponseEncryption)
-  getOperationType(): Promise<ApiResponse> {
+  getOperationType(): Promise<unknown> {
     return this.list("tipoOperacion");
   }
   @Get("TipoCliente")
@@ -120,7 +119,7 @@ export class CatalogsController {
   @ApiSecurity("x-id-acceso")
   @HttpCode(HttpStatus.OK)
   @UseCatalogEncryption(CatalogRequestEncryption, CatalogResponseEncryption)
-  getClientType(): Promise<ApiResponse> {
+  getClientType(): Promise<unknown> {
     return this.list("tipoCliente");
   }
   @Get("campanias/PerfilCliente")
@@ -128,7 +127,7 @@ export class CatalogsController {
   @ApiSecurity("x-id-acceso")
   @HttpCode(HttpStatus.OK)
   @UseCatalogEncryption(CatalogRequestEncryption, CatalogResponseEncryption)
-  getCampaignClientProfile(): Promise<ApiResponse> {
+  getCampaignClientProfile(): Promise<unknown> {
     return this.list("perfilClienteCampanias");
   }
   @Get("campanias/TipoLimite")
@@ -136,7 +135,7 @@ export class CatalogsController {
   @ApiSecurity("x-id-acceso")
   @HttpCode(HttpStatus.OK)
   @UseCatalogEncryption(CatalogRequestEncryption, CatalogResponseEncryption)
-  getCampaignLimitType(): Promise<ApiResponse> {
+  getCampaignLimitType(): Promise<unknown> {
     return this.list("tipoLimiteCampanias");
   }
   @Get("campanias/TipoAcumulado")
@@ -144,7 +143,7 @@ export class CatalogsController {
   @ApiSecurity("x-id-acceso")
   @HttpCode(HttpStatus.OK)
   @UseCatalogEncryption(CatalogRequestEncryption, CatalogResponseEncryption)
-  getCampaignAccumulatedType(): Promise<ApiResponse> {
+  getCampaignAccumulatedType(): Promise<unknown> {
     return this.list("tipoAcumuladoCampanias");
   }
   @Get("campanias/Estatus")
@@ -152,7 +151,7 @@ export class CatalogsController {
   @ApiSecurity("x-id-acceso")
   @HttpCode(HttpStatus.OK)
   @UseCatalogEncryption(CatalogRequestEncryption, CatalogResponseEncryption)
-  getCampaignStatus(): Promise<ApiResponse> {
+  getCampaignStatus(): Promise<unknown> {
     return this.list("estatusCampanias");
   }
   @Get("campanias/RangoEdades")
@@ -160,7 +159,7 @@ export class CatalogsController {
   @ApiSecurity("x-id-acceso")
   @HttpCode(HttpStatus.OK)
   @UseCatalogEncryption(CatalogRequestEncryption, CatalogResponseEncryption)
-  getAgeRanges(): Promise<ApiResponse> {
+  getAgeRanges(): Promise<unknown> {
     return this.list("rangoEdadesCampanias");
   }
 
@@ -169,13 +168,13 @@ export class CatalogsController {
   @ApiSecurity("x-id-acceso")
   @HttpCode(HttpStatus.OK)
   @UseCatalogEncryption(CatalogRequestEncryption, CatalogResponseEncryption)
-  async updateCurrencyStatus(@Body() body: UpdateCurrencyDto): Promise<ApiResponse> {
+  async updateCurrencyStatus(@Body() body: UpdateCurrencyDto): Promise<undefined> {
     const result = await this.updateCurrencyUseCase.execute(
       body.resolvedId(),
       body.activo,
     );
     if (result.empty) throw noResults();
-    return response("OK");
+    return undefined;
   }
 
   @Post("divisas/registrar")
@@ -186,13 +185,13 @@ export class CatalogsController {
   async registerCurrency(
     @Body() body: CreateCurrencyDto,
     @Headers("x-correlation-id") correlationId?: string,
-  ): Promise<ApiResponse> {
+  ): Promise<undefined> {
     await this.registerCurrencyUseCase.execute(
       body.resolvedId(),
       body.descripcion,
       correlationId ? { correlationId } : {},
       body.activo,
     );
-    return response("OK");
+    return undefined;
   }
 }
