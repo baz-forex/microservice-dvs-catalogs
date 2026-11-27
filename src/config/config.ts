@@ -1,4 +1,9 @@
-import 'dotenv/config';
+import dotenv from 'dotenv';
+import type { ClassTransformOptions } from 'class-transformer';
+import { validateEnv } from '../validate-env';
+import { COLLECTION_KEYS } from './collection-keys';
+
+dotenv.config();
 
 export type DatabaseEngine = 'mongodb' | 'documentdb';
 
@@ -20,22 +25,8 @@ export interface AppConfig {
   verificationHeader?: string;
   logLevel: string;
   collections: Record<string, string>;
+  serializer: ClassTransformOptions;
 }
-
-const defaults: Record<string, string> = {
-  CATALOG_NATIONALITIES_COLLECTION: 'catNacionalidades',
-  CATALOG_STATES_COLLECTION: 'catEstados',
-  CATALOG_CURRENCIES_COLLECTION: 'catMonedas',
-  CATALOG_IDENTIFICATIONS_COLLECTION: 'catIdentificaciones',
-  CATALOG_QUOTE_STATUS_COLLECTION: 'catEstatusCotizacion',
-  CATALOG_OPERATION_TYPES_COLLECTION: 'catTipoOperacion',
-  CATALOG_CLIENT_TYPES_COLLECTION: 'catTipoCliente',
-  CATALOG_CAMPAIGN_PROFILE_COLLECTION: 'catPerfilClienteCampanias',
-  CATALOG_CAMPAIGN_LIMIT_TYPE_COLLECTION: 'catTipoLimiteCampanias',
-  CATALOG_CAMPAIGN_ACCUMULATED_TYPE_COLLECTION: 'catTipoAcumuladoCampanias',
-  CATALOG_CAMPAIGN_STATUS_COLLECTION: 'catEstatusCampanias',
-  CATALOG_CAMPAIGN_AGE_RANGE_COLLECTION: 'catRangoEdadesCampanias'
-};
 
 function normalizePath(value: string): string {
   const path = value.trim().replace(/^\/+|\/+$/g, '');
@@ -50,6 +41,10 @@ function normalizeVersion(value: string): string {
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
   const useInMemory = env.USE_IN_MEMORY === 'true' || env.NODE_ENV === 'test';
+  const nodeEnv = env.NODE_ENV?.trim() || 'development';
+  if (!['development', 'test', 'production', 'staging'].includes(nodeEnv)) {
+    throw new Error('NODE_ENV must be one of: development, test, production, staging');
+  }
   const databaseEngine = env.DATABASE_ENGINE?.trim() || 'mongodb';
   if (databaseEngine !== 'mongodb' && databaseEngine !== 'documentdb') {
     throw new Error(`DATABASE_ENGINE must be one of: mongodb, documentdb; received "${databaseEngine}"`);
@@ -72,7 +67,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
   if (missing.length > 0) throw new Error(`Missing required configuration: ${missing.join(', ')}`);
 
   const collections = Object.fromEntries(
-    Object.entries(defaults).map(([key, fallback]) => [key, env[key]?.trim() || fallback])
+    COLLECTION_KEYS.map(key => [key, env[key]?.trim() || ''])
   );
   const port = Number(env.MICROSERVICE_PORT);
   if (!Number.isInteger(port) || port <= 0 || port > 65535) {
@@ -82,15 +77,26 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
   const microserviceVersion = normalizeVersion(env.MICROSERVICE_VERSION || '1') || '1';
   const microservicePath = `${microservicePrefix}/v${microserviceVersion}`.replace(/\/+/g, '/').replace(/\/$/, '');
   const microserviceUrl = (env.MICROSERVICE_URL?.trim() || `http://localhost:${port}`).replace(/\/+$/, '');
+  try {
+    new URL(microserviceUrl);
+  } catch {
+    throw new Error('MICROSERVICE_URL must be a valid URL');
+  }
   const proxyHeaderName = env.PROXY_HEADER_NAME?.trim()
     || env.PROXY_TOKEN_HEADER?.trim()
     || 'token';
   const securityHeaderName = env.SECURITY_HEADER_NAME?.trim()
     || env.PROXY_ACCESS_HEADER?.trim()
     || 'x-id-acceso';
+  const serializer: ClassTransformOptions = {
+    excludePrefixes: ['_'],
+    enableCircularCheck: true,
+    excludeExtraneousValues: true,
+    exposeDefaultValues: true
+  };
 
   return {
-    nodeEnv: env.NODE_ENV || 'development',
+    nodeEnv,
     port,
     microserviceUrl,
     microservicePrefix,
@@ -106,6 +112,34 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     securityHeaderName,
     ...(env.PROXY_VERIFICATION_HEADER?.trim() ? { verificationHeader: env.PROXY_VERIFICATION_HEADER.trim() } : {}),
     logLevel: env.LOG_LEVEL || 'info',
-    collections
+    collections,
+    serializer
   };
 }
+
+export function configuration(): Record<string, unknown> {
+  const config = loadConfig(process.env);
+  return {
+    app: config,
+    server: {
+      url: config.microserviceUrl,
+      prefix: config.microservicePrefix,
+      port: config.port,
+      version: config.microserviceVersion
+    },
+    database: {
+      engine: config.databaseEngine,
+      uri: config.mongoUri,
+      name: config.catalogsDb
+    },
+    headers: {
+      token: config.tokenHeader,
+      access: config.accessHeader,
+      verification: config.verificationHeader
+    },
+    serializer: config.serializer,
+    collections: config.collections
+  };
+}
+
+export { validateEnv };
