@@ -14,10 +14,9 @@ import {
 import { configuration, loadConfig } from './config/config';
 import { validateEnv } from './validate-env';
 
-// @gs/logger starts its file-rotation timers when the package is imported.
-// Load it only when AWS logging is explicitly enabled so DEV/tests do not
-// retain open handles unnecessarily.
-const monitoringModules = process.env.AWS_LOG_ENABLED === 'true'
+// No cargues MonitoringModule cuando el interruptor corporativo sea explícitamente falso.
+// El paquete crea sus temporizadores de rotación de archivos al inicializar el módulo.
+const monitoringModules = process.env.AWS_LOG_ENABLED !== 'false'
   ? [require('@gs/logger').MonitoringModule]
   : [];
 const config = loadConfig();

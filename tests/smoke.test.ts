@@ -1,7 +1,7 @@
 import { loadConfig } from '../src/config/config';
 import { createInitialLimits, validateCurrencyInput } from '../src/modules/catalogs/domain/currency-factory';
 import { response } from '../src/common/response';
-import { StructuredLogger } from '../src/common/logger';
+import { sanitizeForLogging } from '../src/common/http-logger';
 
 describe('baseline smoke', () => {
   it('loads safe in-memory configuration with legacy headers and version', () => {
@@ -26,10 +26,15 @@ describe('baseline smoke', () => {
   });
 
   it('redacts sensitive headers from structured logs', () => {
-    const write = vi.spyOn(process.stdout, 'write').mockImplementation(() => true);
-    new StructuredLogger().log({ token: 'do-not-log', correlationId: 'c-1' });
-    expect(write.mock.calls.join(' ')).toContain('[REDACTED]');
-    expect(write.mock.calls.join(' ')).not.toContain('do-not-log');
-    write.mockRestore();
+    const value = sanitizeForLogging({
+      token: 'synthetic-token',
+      password: 'synthetic-password',
+      correlationId: 'c-1'
+    });
+    expect(value).toEqual({
+      token: '[REDACTED]',
+      password: '[REDACTED]',
+      correlationId: 'c-1'
+    });
   });
 });

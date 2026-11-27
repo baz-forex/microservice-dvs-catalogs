@@ -8,6 +8,7 @@ const testEnvironment: Record<string, string> = {
   NODE_ENV: 'test',
   MICROSERVICE_PORT: '5050',
   DATABASE_ENGINE: 'documentdb',
+  AWS_LOG_ENABLED: 'false',
   UNKNOWN_SETTING: 'preserved',
   ...collectionEnvironment
 };
@@ -18,6 +19,7 @@ const productionEnvironment: Record<string, string> = {
   DATABASE_ENGINE: 'mongodb',
   MONGO_URI: 'mongodb://localhost:27017',
   CATALOGS_DB: 'catalogs',
+  AWS_LOG_ENABLED: 'false',
   PROXY_SECRET_KEY: 'proxy-secret',
   SECURITY_ENCRYPTION_SYMMETRIC_KEY: 'symmetric-key',
   SECURITY_ENCRYPTION_HMACKEY: 'hmac-key',
@@ -83,6 +85,7 @@ describe('validateEnv', () => {
       USE_IN_MEMORY: 'true',
       MICROSERVICE_PORT: '5050',
       DATABASE_ENGINE: 'mongodb',
+      AWS_LOG_ENABLED: 'false',
       ...collectionEnvironment
     })).not.toThrow();
   });
@@ -127,6 +130,39 @@ describe('validateEnv', () => {
       ...testEnvironment,
       AWS_LOG_ENABLED: 'true'
     })).toThrowError(/AWS_LOG_BUCKET/);
+  });
+
+  it('disables monitoring only for the exact false string', () => {
+    expect(validateEnv(testEnvironment).AWS_LOG_ENABLED).toBe('false');
+    expect(() => validateEnv({
+      ...testEnvironment,
+      AWS_LOG_ENABLED: 'False'
+    })).toThrowError(/AWS_LOG_BUCKET/);
+    expect(() => validateEnv({
+      ...testEnvironment,
+      AWS_LOG_ENABLED: undefined
+    })).toThrowError(/AWS_LOG_BUCKET/);
+  });
+
+  it('uses the corporate upload interval default and validates numeric values', () => {
+    const enabled = {
+      ...testEnvironment,
+      AWS_LOG_ENABLED: 'true',
+      AWS_LOG_REGION: 'us-east-1',
+      AWS_LOG_BUCKET: 'synthetic-bucket',
+      AWS_LOG_PREFIX: 'synthetic-prefix',
+      AWS_LOG_MAX_SIZE: '5',
+      TEMP_FILES_PATH: 'node_modules/.tmp-corporate-logs'
+    };
+    expect(validateEnv(enabled).AWS_LOG_UPLOAD_INTERVAL).toBe(10000);
+    expect(() => validateEnv({
+      ...enabled,
+      AWS_LOG_UPLOAD_INTERVAL: 'invalid'
+    })).toThrowError(/AWS_LOG_UPLOAD_INTERVAL/);
+    expect(() => validateEnv({
+      ...enabled,
+      TEMP_FILES_PATH: '/dev/null'
+    })).toThrowError(/TEMP_FILES_PATH/);
   });
 
   it('reports variable names without exposing sensitive values', () => {

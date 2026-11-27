@@ -24,6 +24,7 @@ export interface AppConfig {
   securityHeaderName: string;
   verificationHeader?: string;
   logLevel: string;
+  monitoringEnabled: boolean;
   collections: Record<string, string>;
   serializer: ClassTransformOptions;
 }
@@ -112,6 +113,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     securityHeaderName,
     ...(env.PROXY_VERIFICATION_HEADER?.trim() ? { verificationHeader: env.PROXY_VERIFICATION_HEADER.trim() } : {}),
     logLevel: env.LOG_LEVEL || 'info',
+    monitoringEnabled: env.AWS_LOG_ENABLED !== 'false',
     collections,
     serializer
   };

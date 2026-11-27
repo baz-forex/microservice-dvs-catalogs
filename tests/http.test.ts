@@ -5,6 +5,7 @@ import { createApplication } from '../src/main';
 import { CorporateKeysGuard } from '../src/modules/catalogs/infrastructure/keys.guard';
 import { CacheService } from '../src/common/cache.service';
 import { MetricsSink } from '../src/common/metrics';
+import { sanitizeForLogging } from '../src/common/http-logger';
 
 const syntheticKeys = {
   symmetricKey: Buffer.alloc(32, 7).toString('base64'),
@@ -46,6 +47,31 @@ describe('Catalogos HTTP smoke', () => {
     });
     expect(health.headers['x-correlation-id']).toBe('http-correlation');
     expect(health.headers['x-request-id']).toBe('http-correlation');
+    expect(sanitizeForLogging({
+      token: 'synthetic-token',
+      password: 'synthetic-password',
+      authorization: 'synthetic-authorization'
+    })).not.toEqual(expect.objectContaining({
+      token: 'synthetic-token',
+      password: 'synthetic-password',
+      authorization: 'synthetic-authorization'
+    }));
+    const writes: string[] = [];
+    const write = vi.spyOn(process.stdout, 'write').mockImplementation((chunk: any) => {
+      writes.push(String(chunk));
+      return true;
+    });
+    try {
+      await request(app.getHttpServer())
+        .get(`${basePath}/api/catalogos/divisas`)
+        .set('token', 'synthetic-token')
+        .set('x-id-acceso', 'synthetic-access')
+        .expect(404);
+    } finally {
+      write.mockRestore();
+    }
+    expect(writes.join(' ')).not.toContain('synthetic-token');
+    expect(writes.join(' ')).not.toContain('synthetic-access');
     expect(app.get(MetricsSink).snapshot()).toEqual(expect.arrayContaining([
       expect.objectContaining({
         correlationId: 'http-correlation',
