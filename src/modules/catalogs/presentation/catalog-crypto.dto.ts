@@ -5,8 +5,9 @@ const EncryptedField = (target: object, propertyKey: string) => {
 };
 
 /**
- * Fields protected by the catalog contract. Envelope metadata is intentionally
- * absent so Portal-Divisas status and correlation information stays readable.
+ * Campos protegidos por el contrato de catálogos. Los metadatos del envelope
+ * se omiten intencionalmente para que el estado y la información de correlación
+ * de Portal-Divisas permanezcan legibles.
  */
 export class CatalogRequestEncryption {
   @EncryptionMethod("AES_GCM")

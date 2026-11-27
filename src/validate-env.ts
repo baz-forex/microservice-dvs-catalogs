@@ -1,4 +1,5 @@
-import { cleanEnv, bool, num, port, str, url } from "envalid";
+import { bool, cleanEnv, num, port, str, url } from "envalid";
+import { accessSync, constants as fsConstants, mkdirSync, statSync } from "node:fs";
 import { COLLECTION_KEYS } from "./config/collection-keys";
 
 const ENVIRONMENTS = ["development", "test", "production", "staging"] as const;
@@ -50,6 +51,7 @@ const knownEnvironmentKeys = [
   "AWS_LOG_BUCKET",
   "AWS_LOG_PREFIX",
   "AWS_LOG_MAX_SIZE",
+  "AWS_LOG_UPLOAD_INTERVAL",
   "AWS_LOG_REGION",
   "LOG_LEVEL",
   ...COLLECTION_KEYS,
@@ -75,7 +77,19 @@ function isDocumentDbEnvironment(env: Record<string, unknown>): boolean {
 }
 
 function isMonitoringEnabled(env: Record<string, unknown>): boolean {
-  return env.AWS_LOG_ENABLED === true;
+  return env.AWS_LOG_ENABLED !== "false";
+}
+
+function validateMonitoringDirectory(path: unknown): boolean {
+  if (typeof path !== "string" || path.trim() === "") return false;
+  try {
+    mkdirSync(path, { recursive: true });
+    if (!statSync(path).isDirectory()) return false;
+    accessSync(path, fsConstants.W_OK);
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 function normalizeAliases(
@@ -119,10 +133,10 @@ export class EnvironmentValidationError extends Error {
 }
 
 /**
- * Validates and normalizes only the environment contract owned by this service.
+ * Valida y normaliza únicamente el contrato de entorno que pertenece a este servicio.
  *
- * The reporter deliberately includes variable names only. It never serializes
- * the input environment or the value that failed validation.
+ * El reporte incluye deliberadamente solo nombres de variables. Nunca serializa
+ * el entorno de entrada ni el valor que falló la validación.
  */
 export function validateEnv(
   config: Record<string, unknown>,
@@ -185,11 +199,12 @@ export function validateEnv(
       HMAC_ENCRYPTION_VALUE: str({ default: "" }),
       DOCUMENT_DB_CERTIFICATE_PARTS: str({ default: "" }),
 
-      AWS_LOG_ENABLED: bool({ default: false }),
+      AWS_LOG_ENABLED: str({ default: "true" }),
       AWS_LOG_REGION: str(requiredWhen(isMonitoringEnabled)),
       AWS_LOG_BUCKET: str(requiredWhen(isMonitoringEnabled)),
       AWS_LOG_PREFIX: str(requiredWhen(isMonitoringEnabled)),
       AWS_LOG_MAX_SIZE: num(requiredWhen(isMonitoringEnabled)),
+      AWS_LOG_UPLOAD_INTERVAL: num({ default: 10000 }),
       AWS_REGION: str({ default: "us-east-1" }),
       LOG_LEVEL: str({ default: "info" }),
     },
@@ -203,12 +218,32 @@ export function validateEnv(
   );
 
   const validatedConfig: Record<string, unknown> = { ...input, ...clean };
+  const monitoringEnabled = clean.AWS_LOG_ENABLED !== "false";
+  const invalidMonitoringVariables: string[] = [];
+  if (monitoringEnabled) {
+    if (typeof clean.AWS_LOG_MAX_SIZE !== "number" || clean.AWS_LOG_MAX_SIZE <= 0) {
+      invalidMonitoringVariables.push("AWS_LOG_MAX_SIZE");
+    }
+    if (
+      typeof clean.AWS_LOG_UPLOAD_INTERVAL !== "number"
+      || clean.AWS_LOG_UPLOAD_INTERVAL <= 0
+    ) {
+      invalidMonitoringVariables.push("AWS_LOG_UPLOAD_INTERVAL");
+    }
+    if (!validateMonitoringDirectory(clean.TEMP_FILES_PATH)) {
+      invalidMonitoringVariables.push("TEMP_FILES_PATH");
+    }
+  }
+  if (invalidMonitoringVariables.length > 0) {
+    throw new EnvironmentValidationError([...new Set(invalidMonitoringVariables)].sort());
+  }
   if (input.MICROSERVICE_URL === undefined) {
     validatedConfig.MICROSERVICE_URL = `http://localhost:${String(clean.MICROSERVICE_PORT)}`;
   }
 
-  // Keep the process environment available to packages that read it directly,
-  // but only write validated values and never replace it with an input map.
+  // Mantiene disponible el entorno del proceso para los paquetes que lo leen
+  // directamente, pero solo escribe valores validados y nunca lo reemplaza
+  // con un mapa de entrada.
   if (config === process.env) {
     for (const [name, value] of Object.entries(validatedConfig)) {
       if (

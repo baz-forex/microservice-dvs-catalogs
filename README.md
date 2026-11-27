@@ -27,7 +27,6 @@ instalar el proyecto con otra versión de Node.js.
 ```bash
 nvm use
 cp .env.example .env
-./downloadeps.sh
 ```
 
 Antes de instalar, verifica las versiones:
@@ -37,8 +36,36 @@ node --version  # v26.12.1
 pnpm --version  # 12.5.1
 ```
 
-`downloadeps.sh` configura temporalmente el acceso a CodeArtifact y limpia las
-credenciales al finalizar. No uses `pnpm install` directamente.
+El script requiere AWS CLI, un perfil AWS con acceso de lectura al repositorio
+corporativo de CodeArtifact y pnpm `12.5.1`. Configura primero tus credenciales
+AWS mediante el mecanismo aprobado para tu ambiente; no las guardes en el
+repositorio ni en `.env`.
+
+Ejecuta el flujo de instalación desde la raíz del proyecto:
+
+```bash
+./downloadeps.sh
+```
+
+Si el sistema reporta que el script no tiene permisos de ejecución, habilítalos
+una sola vez y vuelve a ejecutarlo:
+
+```bash
+chmod +x downloadeps.sh
+./downloadeps.sh
+```
+
+`downloadeps.sh` obtiene temporalmente el endpoint y el token de CodeArtifact,
+genera un `.npmrc` con permisos restringidos, ejecuta `pnpm install` y restaura
+o elimina ese archivo al finalizar. Si necesitas usar otro perfil o región,
+puedes proporcionarlos sin modificar el script:
+
+```bash
+AWS_PROFILE=<perfil-aws> AWS_REGION=<region-aws> ./downloadeps.sh
+```
+
+No uses `pnpm install` directamente: omitirías la configuración temporal del
+registro privado y la limpieza automática de credenciales.
 
 ## Configuración y levantamiento del servicio
 
@@ -55,7 +82,7 @@ prefijo global de las rutas:
 Ejemplo:
 
 ```dotenv
-# MICROSERVICE PATH
+# RUTA DEL MICROSERVICIO
 MICROSERVICE_PORT=5050
 MICROSERVICE_PREFIX=/portal-divisas/configuraciones/catalogos
 MICROSERVICE_URL=http://localhost:5050
@@ -139,11 +166,43 @@ pnpm start
 
 Las URLs se construyen a partir de `MICROSERVICE_URL`,
 `MICROSERVICE_PREFIX` y `MICROSERVICE_VERSION`. Sin prefijo adicional, la
-aplicación expone:
+aplicación expone las siguientes rutas versionadas:
 
-- Health: `GET /health`
-- Swagger UI: `GET /swagger`
-- Documento OpenAPI: `GET /swagger-json`
+- Health: `GET /v1/health`
+- Status: `GET /v1/status`
+- Swagger UI: `GET /v1/swagger`
+- Documento OpenAPI: `GET /v1/swagger-json`
+
+Con `MICROSERVICE_PREFIX=/portal-divisas/configuraciones/catalogos` y
+`MICROSERVICE_VERSION=1`, por ejemplo, Swagger queda disponible en
+`/portal-divisas/configuraciones/catalogos/v1/swagger`. Health y Status son
+comprobaciones básicas; no validan la conectividad con MongoDB, DocumentDB ni
+servicios externos.
+
+## Logging, correlación y monitoreo
+
+Las solicitudes HTTP se registran con el formato corporativo de `@gs/logger`
+y `express-winston`. El middleware conserva o genera un identificador y lo
+propaga en `x-correlation-id` y `x-request-id`, además de incluirlo en el
+envelope de respuesta mediante `folio` cuando corresponde.
+
+Los headers, cuerpos y respuestas pasan por un filtro de redacción. No se
+registran valores de `token`, `x-id-acceso`, credenciales, llaves, PII ni otros
+campos sensibles.
+
+El monitoreo corporativo se controla con `AWS_LOG_ENABLED`:
+
+- `AWS_LOG_ENABLED=false` deshabilita `MonitoringModule` y permite trabajar
+  localmente sin configuración de envío a AWS.
+- Si se omite o tiene cualquier otro valor, el monitoreo queda habilitado y
+  requiere `AWS_LOG_REGION`, `AWS_LOG_BUCKET`, `AWS_LOG_PREFIX`,
+  `AWS_LOG_MAX_SIZE` y un `TEMP_FILES_PATH` utilizable.
+- `AWS_LOG_UPLOAD_INTERVAL` es opcional y usa `10000` milisegundos por defecto.
+- `LOG_LEVEL` es opcional y usa `info` por defecto.
+
+Consulta la [guía de integración del logger](docs/winston-logger-integration.md)
+y la [validación de variables de ambiente](docs/validacion-variables-ambiente.md)
+antes de habilitar el envío en un ambiente compartido.
 
 ## API de catálogos
 
@@ -253,3 +312,5 @@ microservicio.
 - [Matriz negativa](docs/contract/negative-matrix.md)
 - [Handoff operativo](docs/operations/handoff.md)
 - [Validación de DocumentDB](docs/operations/documentdb-validation.md)
+- [Configuración y validación de variables de ambiente](docs/validacion-variables-ambiente.md)
+- [Integración del logger corporativo](docs/winston-logger-integration.md)

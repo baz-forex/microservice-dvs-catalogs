@@ -13,11 +13,11 @@ La implementación utiliza:
 
 Archivos principales:
 
-- `[.env.example](/Users/phinder2024/Devs/BAZ/backend/TDM_COINPRO/microservice-tdm-superviser/.env.example)`
-- `[src/validate-env.ts](/Users/phinder2024/Devs/BAZ/backend/TDM_COINPRO/microservice-tdm-superviser/src/validate-env.ts)`
-- `[src/config/configuration.ts](/Users/phinder2024/Devs/BAZ/backend/TDM_COINPRO/microservice-tdm-superviser/src/config/configuration.ts)`
-- `[src/app.module.ts](/Users/phinder2024/Devs/BAZ/backend/TDM_COINPRO/microservice-tdm-superviser/src/app.module.ts)`
-- `[src/main.ts](/Users/phinder2024/Devs/BAZ/backend/TDM_COINPRO/microservice-tdm-superviser/src/main.ts)`
+- `.env.example`
+- `src/validate-env.ts`
+- `src/config/config.ts`
+- `src/app.module.ts`
+- `src/main.ts`
 
 ## 1. `.env.example` es una plantilla, no un validador
 
@@ -131,7 +131,9 @@ SECURITY_ENCRYPTION_HMACKEY
 
 ### Monitoreo
 
-Cuando `AWS_LOG_ENABLED=true`, son obligatorias:
+El monitoreo se deshabilita únicamente cuando `AWS_LOG_ENABLED` contiene
+exactamente la cadena `false`. Si la variable está ausente o tiene cualquier
+otro valor, el camino de monitoreo está habilitado y son obligatorias:
 
 ```text
 AWS_LOG_REGION
@@ -140,6 +142,14 @@ AWS_LOG_PREFIX
 AWS_LOG_MAX_SIZE (num)
 TEMP_FILES_PATH
 ```
+
+`AWS_LOG_UPLOAD_INTERVAL` es opcional y usa `10000` milisegundos. `AWS_LOG_REGION`
+usa `us-east-1` dentro del paquete corporativo cuando se consume fuera de este
+contrato; este servicio lo exige explícitamente en el camino habilitado.
+`AWS_LOG_MAX_SIZE` debe ser un número mayor que cero. `TEMP_FILES_PATH` debe
+existir o poder crearse como directorio y tener permisos de escritura; una ruta
+no utilizable detiene el arranque con el nombre de la variable, sin incluir su
+valor.
 
 ## 4. Paso a paso del arranque
 
@@ -267,40 +277,30 @@ depende del camino de ejecución:
   corporativo se exigen fuera de memoria/pruebas. `PROXY_TOKEN_HEADER` y
   `PROXY_ACCESS_HEADER` son aliases legacy; cuando falta el nombre canónico se
   conserva el alias como nombre efectivo para Portal-Divisas.
-- Monitoreo: `AWS_LOG_ENABLED` es `false` por defecto. Solo cuando es `true`
-  se exigen `AWS_LOG_REGION`, `AWS_LOG_BUCKET`, `AWS_LOG_PREFIX`,
-  `AWS_LOG_MAX_SIZE` y `TEMP_FILES_PATH`.
+- Monitoreo: `AWS_LOG_ENABLED=false` debe declararse de forma explícita para
+  desactivarlo. Si está ausente o no es exactamente `false`, se exigen
+  `AWS_LOG_REGION`, `AWS_LOG_BUCKET`, `AWS_LOG_PREFIX`, `AWS_LOG_MAX_SIZE` y
+  `TEMP_FILES_PATH`; `AWS_LOG_UPLOAD_INTERVAL` usa `10000`.
 
 Las variables que aparecen en `.env.example` pero no tienen una regla de
 obligatoriedad productiva son placeholders o extensiones opcionales de los
 paquetes corporativos (por ejemplo, `DOCUMENT_DB_CERTIFICATE_PARTS`,
-  `ASYMMETRIC_CRYPTO_*`, `SECURITY_HASHING_PRIVATE_KEY`,
-  `HMAC_ENCRYPTION_*` y credenciales opcionales del proxy). Se conservan para
-  documentar integraciones conocidas, pero no se
-convierten en requisitos sin un consumidor runtime explícito. Las variables
-desconocidas del proceso también se conservan sin considerarse contrato.
-
-El bloque S3 histórico está comentado en `.env.example`:
-
-```dotenv
-# AWS_ACCESS_KEY_ID
-# AWS_SECRET_ACCESS_KEY
-# AWS_REGION
-# BUCKET_NAME
-# S3_API_VERSION
-```
-
-Por estar precedidos por `#`, no son declaraciones activas del archivo de ejemplo y tampoco tienen reglas en `validate-env.ts`. No deben considerarse parte del contrato vigente sin una decisión explícita de implementación.
+`ASYMMETRIC_CRYPTO_*`, `SECURITY_HASHING_PRIVATE_KEY`,
+`HMAC_ENCRYPTION_*` y credenciales opcionales del proxy). Se conservan para
+documentar integraciones conocidas, pero no se convierten en requisitos sin un
+consumidor runtime explícito. Las variables desconocidas del proceso también
+se conservan sin considerarse contrato. Las credenciales del proveedor nunca se
+documentan, ni siquiera como ejemplos comentados.
 
 `AWS_LOG_ENABLED` sí forma parte del contrato actual y se valida antes de
 seleccionar `MonitoringModule`:
 
 ```ts
-process.env.AWS_LOG_ENABLED === 'true' ? [MonitoringModule] : []
+process.env.AWS_LOG_ENABLED !== 'false' ? [MonitoringModule] : []
 ```
 
-Por lo tanto, el monitoreo queda deshabilitado por defecto y se habilita solo
-con el valor booleano `true`.
+Por lo tanto, `false` debe ser explícito en los ambientes que no tengan destino
+corporativo. Un valor ausente no desactiva el monitoreo.
 
 ## 6. Cómo replicarlo en otro microservicio
 

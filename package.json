@@ -42,8 +42,10 @@
     "dotenv": "^16.4.7",
     "envalid": "^8.0.0",
     "express-correlation-id": "^3.0.1",
+    "express-winston": "^4.2.0",
     "mongodb": "^5.9.2",
     "mongoose": "^7.8.10",
+    "nest-winston": "^2.0.0",
     "node-cache": "^5.1.2",
     "reflect-metadata": "^0.2.2",
     "rxjs": "^7.8.1"
