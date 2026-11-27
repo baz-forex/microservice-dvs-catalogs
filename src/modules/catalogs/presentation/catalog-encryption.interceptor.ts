@@ -27,10 +27,10 @@ type CatalogRequest = {
 const RAW_RESULT_KEY = '__catalogRawResult';
 
 /**
- * Adapts the corporate interceptor to the catalog boolean contract.
+ * Adapta el interceptor corporativo al contrato booleano de catálogos.
  *
- * @gs/crypto decrypts scalar values as strings. The original payload is kept
- * strict by only converting `activo` when its incoming value was ciphertext.
+ * @gs/crypto descifra los valores escalares como cadenas. La carga original se
+ * mantiene estricta y solo convierte `activo` cuando el valor recibido era texto cifrado.
  */
 @Injectable()
 export class CatalogEncryptionInterceptor implements NestInterceptor {
@@ -48,8 +48,9 @@ export class CatalogEncryptionInterceptor implements NestInterceptor {
     const encryptedActive = isCiphertext(originalActive);
     const temporarilyRemoved = typeof originalActive === 'string' && !encryptedActive;
 
-    // Let direct string values reach DTO validation unchanged. Otherwise the
-    // crypto library would try to decrypt invalid, non-encrypted input first.
+    // Permite que los valores de cadena lleguen sin cambios a la validación del DTO.
+    // De lo contrario, la biblioteca criptográfica intentaría descifrar primero
+    // una entrada inválida que no está cifrada.
     if (temporarilyRemoved && body) delete body.activo;
 
     const restoreAndContinue: CallHandler = {

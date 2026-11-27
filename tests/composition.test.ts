@@ -86,6 +86,11 @@ describe('catalog persistence composition', () => {
     expect(providers.filter(provider => provider?.provide === APP_INTERCEPTOR)).toHaveLength(3);
   });
 
+  it('does not compose monitoring when logging is explicitly disabled', () => {
+    const imports = Reflect.getMetadata('imports', AppModule) as unknown[];
+    expect(imports.some(item => (item as { name?: string })?.name === 'MonitoringModule')).toBe(false);
+  });
+
   it('registers only the MongoDB repository for MongoDB', () => {
     withEnvironment({
       NODE_ENV: 'production',
