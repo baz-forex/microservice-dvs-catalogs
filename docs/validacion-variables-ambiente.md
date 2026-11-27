@@ -50,7 +50,7 @@ export const validateEnv = (config: Record<string, unknown>) => {
   });
 
   const validatedConfig = { ...config, ...clean };
-  process.env = { ...process.env, ...validatedConfig } as unknown as typeof process.env;
+  // Solo se escriben valores validados cuando config es process.env.
 
   return validatedConfig;
 };
@@ -93,7 +93,7 @@ Si no están definidas, se usan esos valores. Si sí están definidas, se valida
 | --- | --- | --- |
 | `NODE_ENV` | `str` y uno de `development`, `test`, `production`, `staging` | `development` |
 | `MICROSERVICE_URL` | `url` | `http://localhost:4051` |
-| `MICROSERVICE_PORT` | `port` | `4051` |
+| `MICROSERVICE_PORT` | `port` | Obligatoria |
 | `MICROSERVICE_PREFIX` | `str` | `/` |
 | `MICROSERVICE_VERSION` | `str` | `1` |
 
@@ -104,15 +104,17 @@ Si no están definidas, se usan esos valores. Si sí están definidas, se valida
 | `DOCUMENT_DB_DATABASE` | `str` | Obligatoria |
 | `DOCUMENT_DB_CERTIFICATED_NAME` | `str` | Obligatoria |
 | `DOCUMENT_DB_CREDENTIALS_SECRET` | `str` | Obligatoria |
-| `DOCUMENT_DB_CONNECTION_ATTEMPTS` | `num` | `3` |
-| `DOCUMENT_DB_CONNECTION_TIMEOUT` | `num` | `90000` |
-| `DOCUMENT_DB_URI` | `str` | URI MongoDB/DocumentDB de ejemplo definida en el código |
+| `DOCUMENT_DB_CONNECTION_ATTEMPTS` | `num` | Obligatoria con DocumentDB |
+| `DOCUMENT_DB_CONNECTION_TIMEOUT` | `num` | Obligatoria con DocumentDB |
+| `DOCUMENT_DB_URI` | `str` | Obligatoria con DocumentDB |
 
-Aunque estas variables se validan, la conexión activa en `[src/app.module.ts]` está configurada actualmente con `mongodb://localhost:27017/tdtDB`. Por lo tanto, cambiar únicamente `DOCUMENT_DB_URI` no cambia esa conexión local en el estado actual del proyecto.
+Estas variables se exigen solo cuando DocumentDB es el motor activo. En
+MongoDB, `MONGO_URI` y `CATALOGS_DB` son los requisitos equivalentes.
 
 ### Proxy, seguridad y criptografía
 
-Las siguientes variables usan `str()` sin default y son obligatorias:
+Fuera de memoria/pruebas, las siguientes variables usan `str()` sin default y
+son obligatorias para los módulos corporativos activos:
 
 ```text
 PROXY_HEADER_NAME
@@ -125,19 +127,17 @@ SECURITY_SERVICE_KEYS_PATH
 SECURITY_ENCRYPTION_TTL
 SECURITY_ENCRYPTION_SYMMETRIC_KEY
 SECURITY_ENCRYPTION_HMACKEY
-ASYMMETRIC_CRYPTO_PUBLIC_KEY
-ASYMMETRIC_CRYPTO_PRIVATE_KEY
 ```
 
 ### Monitoreo
 
-También son obligatorias mediante `str()`:
+Cuando `AWS_LOG_ENABLED=true`, son obligatorias:
 
 ```text
 AWS_LOG_REGION
 AWS_LOG_BUCKET
 AWS_LOG_PREFIX
-AWS_LOG_MAX_SIZE
+AWS_LOG_MAX_SIZE (num)
 TEMP_FILES_PATH
 ```
 
@@ -149,7 +149,7 @@ El proceso recibe variables del sistema y, localmente, se recomienda cargarlas d
 
 ### Paso 2: `dotenv` carga `.env`
 
-En `src/config/configuration.ts` se ejecuta:
+En `src/config/config.ts` se ejecuta:
 
 ```ts
 import dotenv from 'dotenv';
@@ -160,13 +160,16 @@ Esto agrega las variables de `.env` a `process.env`. Las variables que ya exista
 
 ### Paso 3: se hace una validación temprana
 
-El mismo archivo ejecuta inmediatamente:
+`src/app.module.ts` valida inmediatamente después de que `src/config/config.ts`
+carga dotenv:
 
 ```ts
 validateEnv(process.env);
 ```
 
-Esta validación ocurre al cargar el módulo de configuración. Su objetivo práctico es detener pronto el proceso si faltan variables o tienen un formato inválido, antes de que la aplicación intente usarlas.
+Esta validación ocurre antes de evaluar la composición dinámica de los módulos.
+Su objetivo práctico es detener pronto el proceso si faltan variables o tienen
+un formato inválido, antes de `listen`.
 
 ### Paso 4: Nest registra el módulo de configuración
 
@@ -183,12 +186,17 @@ ConfigModule.forRoot({
 
 Cada opción cumple una función:
 
-- `load: [configuration]` construye la configuración agrupada (`server`, `mongoConnection`, `asymmetricCryptoKeys`, etcétera).
+- `load: [configuration]` construye la configuración agrupada (`server`,
+  `database`, `headers`, `collections` y `app`).
 - `isGlobal: true` permite inyectar `ConfigService` sin importar `ConfigModule` en cada módulo.
 - `cache: true` conserva los valores para las lecturas posteriores.
 - `validate: validateEnv` registra la función como validador oficial de Nest.
 
-Como `configuration.ts` también llama directamente a `validateEnv`, en el flujo actual la función puede ejecutarse dos veces durante el arranque: una al evaluar `configuration.ts` y otra como callback de `ConfigModule.forRoot`. La función es idempotente para este uso, porque vuelve a leer y normalizar los mismos valores.
+Como `app.module.ts` llama directamente a `validateEnv` y Nest también la
+registra como callback de `ConfigModule.forRoot`, la función puede ejecutarse
+dos veces durante el arranque. La función es idempotente para este uso, porque
+vuelve a leer y normalizar los mismos valores sin acumular efectos en
+`process.env`.
 
 ### Paso 5: `envalid` valida y normaliza
 
@@ -200,7 +208,9 @@ Como `configuration.ts` también llama directamente a `validateEnv`, en el flujo
 4. Ejecuta el validador (`str`, `num`, `port` o `url`).
 5. Convierte los valores cuando corresponde, por ejemplo texto numérico a `number`.
 6. Rechaza valores inválidos o valores de `NODE_ENV` fuera de `choices`.
-7. Si hay errores, el reporter por defecto los muestra y el arranque no debe continuar.
+7. Si hay errores, el reporter propio solo identifica nombres de variables y
+   lanza `EnvironmentValidationError`; nunca imprime valores ni el mapa completo
+   de ambiente.
 
 ### Paso 6: se combinan variables conocidas y no conocidas
 
@@ -216,13 +226,11 @@ Por ejemplo, una variable no registrada no es rechazada por esta implementación
 
 ### Paso 7: se actualiza `process.env`
 
-La función escribe los valores normalizados de vuelta en `process.env`:
-
-```ts
-process.env = { ...process.env, ...validatedConfig } as unknown as typeof process.env;
-```
-
-Así, el resto de la aplicación puede leer los defaults y conversiones mediante `process.env` o mediante `ConfigService`. La conversión de TypeScript es un cast; no agrega validación por sí misma.
+Cuando la entrada es el objeto global `process.env`, la función escribe
+únicamente los valores validados de vuelta en ese objeto. No reemplaza el mapa
+completo ni copia un mapa de prueba al proceso. Así, los paquetes corporativos
+que leen `process.env` y `ConfigService` reciben los defaults y conversiones sin
+exponer variables sensibles.
 
 ### Paso 8: la aplicación consume configuración agrupada
 
@@ -237,13 +245,42 @@ server: {
 }
 ```
 
-Después, `src/main.ts` obtiene la sección `server` con `ConfigService` y usa `url`, `port`, `prefix` y `version` para iniciar Nest, configurar el prefijo global, el versionado y Swagger.
+Después, los consumidores pueden obtener la sección `server` con
+`ConfigService`. `src/main.ts` conserva `AppConfig` como frontera para iniciar
+Nest, configurar el prefijo global, el versionado y Swagger.
 
-## 5. Relación entre `.env.example` y `validate-env.ts`
+## 5. Inventario de este microservicio
 
-Actualmente todos los nombres no comentados de `.env.example` tienen una regla en `validate-env.ts`. La única variable registrada que no aparece en `.env.example` es `NODE_ENV`.
+`.env.example` contiene el inventario operativo, pero la regla de obligatoriedad
+depende del camino de ejecución:
 
-El bloque S3 está comentado en `.env.example`:
+- Servidor: `MICROSERVICE_PORT` es obligatorio; `NODE_ENV`,
+  `MICROSERVICE_URL`, `MICROSERVICE_PREFIX` y `MICROSERVICE_VERSION` tienen
+  defaults o choices documentados.
+- Persistencia: MongoDB consume `MONGO_URI` y `CATALOGS_DB`; DocumentDB
+  consume sus seis variables `DOCUMENT_DB_*`. `NODE_ENV=test` o
+  `USE_IN_MEMORY=true` omite ambas conexiones.
+- Catálogos: los doce nombres `CATALOG_*_COLLECTION` son obligatorios y se
+  validan con `str()` sin default. Sus nombres no son secretos; las credenciales
+  y llaves nunca deben incluirse en el repositorio.
+- Proxy y seguridad: `PROXY_SECRET_KEY` y las variables de cifrado/servicio
+  corporativo se exigen fuera de memoria/pruebas. `PROXY_TOKEN_HEADER` y
+  `PROXY_ACCESS_HEADER` son aliases legacy; cuando falta el nombre canónico se
+  conserva el alias como nombre efectivo para Portal-Divisas.
+- Monitoreo: `AWS_LOG_ENABLED` es `false` por defecto. Solo cuando es `true`
+  se exigen `AWS_LOG_REGION`, `AWS_LOG_BUCKET`, `AWS_LOG_PREFIX`,
+  `AWS_LOG_MAX_SIZE` y `TEMP_FILES_PATH`.
+
+Las variables que aparecen en `.env.example` pero no tienen una regla de
+obligatoriedad productiva son placeholders o extensiones opcionales de los
+paquetes corporativos (por ejemplo, `DOCUMENT_DB_CERTIFICATE_PARTS`,
+  `ASYMMETRIC_CRYPTO_*`, `SECURITY_HASHING_PRIVATE_KEY`,
+  `HMAC_ENCRYPTION_*` y credenciales opcionales del proxy). Se conservan para
+  documentar integraciones conocidas, pero no se
+convierten en requisitos sin un consumidor runtime explícito. Las variables
+desconocidas del proceso también se conservan sin considerarse contrato.
+
+El bloque S3 histórico está comentado en `.env.example`:
 
 ```dotenv
 # AWS_ACCESS_KEY_ID
@@ -255,13 +292,15 @@ El bloque S3 está comentado en `.env.example`:
 
 Por estar precedidos por `#`, no son declaraciones activas del archivo de ejemplo y tampoco tienen reglas en `validate-env.ts`. No deben considerarse parte del contrato vigente sin una decisión explícita de implementación.
 
-También existe `AWS_LOG_ENABLED` en una lectura directa de `src/app.module.ts`, pero no aparece en `.env.example` ni en `validate-env.ts`. Su comportamiento actual es:
+`AWS_LOG_ENABLED` sí forma parte del contrato actual y se valida antes de
+seleccionar `MonitoringModule`:
 
 ```ts
-process.env.AWS_LOG_ENABLED === 'false' ? [] : [MonitoringModule]
+process.env.AWS_LOG_ENABLED === 'true' ? [MonitoringModule] : []
 ```
 
-Por lo tanto, el monitoreo se habilita por defecto y solo se deshabilita cuando la cadena vale exactamente `false`. Esta variable es una discrepancia que conviene corregir o documentar al replicar el patrón.
+Por lo tanto, el monitoreo queda deshabilitado por defecto y se habilita solo
+con el valor booleano `true`.
 
 ## 6. Cómo replicarlo en otro microservicio
 
@@ -365,10 +404,39 @@ Como mínimo, probar:
 
 ## 8. Observaciones específicas del microservicio actual
 
-- `.env.example` no contiene asignaciones, solo nombres; por ello funciona como inventario/documentación.
-- `NODE_ENV` se valida y tiene default, pero falta en `.env.example`.
+- `.env.example` contiene defaults no sensibles para hacer visible el contrato;
+  nunca debe contener secretos o valores operativos reales.
+- `NODE_ENV` y `AWS_LOG_ENABLED` son parte explícita del inventario.
 - Las variables S3 están comentadas y no están registradas en `validate-env.ts`.
-- `AWS_LOG_ENABLED` se usa para seleccionar `MonitoringModule`, pero no está validada ni documentada en `.env.example`.
-- `DOCUMENT_DB_URI` se valida, pero la conexión efectiva actual usa una URI local fija en `src/app.module.ts`.
-- No hay una prueba dedicada a `validateEnv`; la configuración queda excluida de la cobertura en `vitest.config.ts`. Para otro microservicio se recomienda agregar pruebas unitarias de la función de validación y del contrato de arranque.
+- `DOCUMENT_DB_URI` alimenta `DocumentDBModule`; no se usa una URI local fija en
+  la composición de catálogos.
+- `tests/validate-env.test.ts` cubre directamente `validateEnv`; la cobertura
+  conserva la exclusión de `main.ts` porque el arranque se verifica mediante
+  las pruebas HTTP y de contrato.
 
+## 9. Evidencia de validación
+
+La validación local de este cambio produjo la siguiente evidencia:
+
+- `pnpm type-check`: correcto.
+- `pnpm lint`: correcto.
+- `pnpm architecture`: correcto; no se introdujeron dependencias hacia el
+  dominio.
+- `pnpm test`: 71 pruebas ejecutadas correctamente; una prueba E2E se omitió
+  por no existir `GATEWAY_BASE_URL`.
+- `pnpm build`: correcto.
+- `pnpm test:contract`: correcto; Bruno confirmó 14 operaciones, casing,
+  headers y envelopes.
+- La suite dedicada cubre defaults, conversiones, aliases, persistencia
+  condicional, monitoreo, errores sanitizados e idempotencia.
+
+No se ejecutaron `pnpm test:e2e` ni `pnpm test:parity` porque no están
+configuradas las bases externas requeridas (`GATEWAY_BASE_URL`,
+`JAVA_BASE_URL` y `NEST_BASE_URL`). Quedan pendientes las comprobaciones
+integradas contra gateway y Java legacy.
+
+También quedan fuera de las pruebas unitarias las verificaciones reales contra
+AWS DocumentDB, Secrets Manager, certificados corporativos y red corporativa.
+Deben ejecutarse en un ambiente controlado, con secretos inyectados por el
+mecanismo corporativo y con logs redactados; ningún valor de token, header,
+credencial, llave o PII forma parte de esta evidencia.

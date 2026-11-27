@@ -4,6 +4,7 @@ import { ProxyModule } from '@gs/proxy';
 import { HttpModule } from '@nestjs/axios';
 import { Global, Module } from '@nestjs/common';
 import { MongooseModule } from '@nestjs/mongoose';
+import { CacheService } from '../../common/cache.service';
 
 @Global()
 @Module({
@@ -15,7 +16,7 @@ import { MongooseModule } from '@nestjs/mongoose';
     MongooseModule.forFeature([])
   ],
   controllers: [],
-  providers: [],
-  exports: [HttpModule, HealthModule, ProxyModule, CryptoModule]
+  providers: [CacheService],
+  exports: [HttpModule, HealthModule, ProxyModule, CryptoModule, CacheService]
 })
 export class CommonModule {}

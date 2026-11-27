@@ -5,6 +5,7 @@ import {
   type NestInterceptor,
 } from '@nestjs/common';
 import { EncryptionInterceptorV2 } from '@gs/crypto';
+import { map } from 'rxjs';
 
 const BASE64_CIPHERTEXT = /^[A-Za-z0-9+/_-]+={0,2}$/;
 
@@ -22,6 +23,8 @@ function isBooleanLiteral(value: unknown): value is 'true' | 'false' {
 type CatalogRequest = {
   body?: Record<string, unknown>;
 };
+
+const RAW_RESULT_KEY = '__catalogRawResult';
 
 /**
  * Adapts the corporate interceptor to the catalog boolean contract.
@@ -57,15 +60,34 @@ export class CatalogEncryptionInterceptor implements NestInterceptor {
         } else if (request.body && encryptedActive && isBooleanLiteral(decryptedActive)) {
           request.body.activo = decryptedActive === 'true';
         }
-        return next.handle();
+        return next.handle().pipe(
+          map(result => this.isPortalResponse(result) ? result : { [RAW_RESULT_KEY]: result })
+        );
       },
     };
 
     try {
-      return await this.encryptionInterceptor.intercept(context, restoreAndContinue);
+      const encrypted = await this.encryptionInterceptor.intercept(context, restoreAndContinue);
+      return encrypted.pipe(
+        map(result => this.unwrapRawResult(result))
+      );
     } catch (error) {
       if (temporarilyRemoved && request.body) request.body.activo = originalActive;
       throw error;
     }
+  }
+
+  private isPortalResponse(value: unknown): boolean {
+    if (typeof value !== 'object' || value === null) return false;
+    const response = value as Record<string, unknown>;
+    return typeof response.codigo === 'string'
+      && typeof response.mensaje === 'string'
+      && typeof response.folio === 'string';
+  }
+
+  private unwrapRawResult(value: unknown): unknown {
+    if (typeof value !== 'object' || value === null || Array.isArray(value)) return value;
+    const result = value as Record<string, unknown>;
+    return RAW_RESULT_KEY in result ? result[RAW_RESULT_KEY] : value;
   }
 }

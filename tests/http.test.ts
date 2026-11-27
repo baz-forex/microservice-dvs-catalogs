@@ -3,6 +3,8 @@ import { ConfigService } from '@nestjs/config';
 import { HMACService, SymmetricGCMcryptoService } from '@gs/crypto';
 import { createApplication } from '../src/main';
 import { CorporateKeysGuard } from '../src/modules/catalogs/infrastructure/keys.guard';
+import { CacheService } from '../src/common/cache.service';
+import { MetricsSink } from '../src/common/metrics';
 
 const syntheticKeys = {
   symmetricKey: Buffer.alloc(32, 7).toString('base64'),
@@ -27,9 +29,39 @@ describe('Catalogos HTTP smoke', () => {
     const { app, config } = await createApplication();
     await app.init();
     expect(app.get(CorporateKeysGuard)).toBeInstanceOf(CorporateKeysGuard);
+    expect(app.get(CacheService)).toBeInstanceOf(CacheService);
+    const configService = app.get(ConfigService);
+    expect(configService.get('server.port')).toBe(config.port);
+    expect(configService.get('headers.token')).toBe(config.tokenHeader);
     const basePath = config.microservicePath;
-    await request(app.getHttpServer()).get(`${basePath}/health`).expect(200).expect('Ok');
-    await request(app.getHttpServer()).get(`${basePath}/status`).expect(200).expect({});
+    const health = await request(app.getHttpServer())
+      .get(`${basePath}/health`)
+      .set('x-request-id', 'http-correlation')
+      .expect(200);
+    expect(health.body).toMatchObject({
+      codigo: '200.Portal-Divisas.200',
+      mensaje: 'Operación exitosa.',
+      folio: 'http-correlation',
+      resultado: 'Ok'
+    });
+    expect(health.headers['x-correlation-id']).toBe('http-correlation');
+    expect(health.headers['x-request-id']).toBe('http-correlation');
+    expect(app.get(MetricsSink).snapshot()).toEqual(expect.arrayContaining([
+      expect.objectContaining({
+        correlationId: 'http-correlation',
+        requestId: 'http-correlation'
+      })
+    ]));
+    await request(app.getHttpServer())
+      .get(`${basePath}/status`)
+      .expect(200)
+      .expect(({ body }) => {
+        expect(body).toMatchObject({
+          codigo: '200.Portal-Divisas.200',
+          mensaje: 'Operación exitosa.',
+          resultado: {}
+        });
+      });
     await request(app.getHttpServer()).get(`${basePath}/readiness`).expect(404);
     const unauthorized = await request(app.getHttpServer()).get(`${basePath}/api/catalogos/divisas`).expect(401);
     expect(unauthorized.headers['x-codigo']).toBe('401.Portal-Divisas-Configuraciones-Catalogos.401401');
@@ -89,6 +121,25 @@ describe('Catalogos HTTP smoke', () => {
       mensaje: 'Operación exitosa.'
     });
     expect(result.body).not.toHaveProperty('detalle');
+
+    const catalog = await request(app.getHttpServer())
+      .get(`${config.microservicePath}/api/catalogos/divisas`)
+      .set('token', 'synthetic-token')
+      .set('x-id-acceso', 'synthetic-access')
+      .set('x-correlation-id', 'encrypted-read-correlation')
+      .expect(200);
+    expect(catalog.body).toMatchObject({
+      codigo: '200.Portal-Divisas.200',
+      mensaje: 'Operación exitosa.',
+      folio: 'encrypted-read-correlation'
+    });
+    expect(catalog.body.resultado).toEqual(expect.arrayContaining([
+      expect.objectContaining({
+        id: expect.any(String),
+        descripcion: expect.any(String)
+      })
+    ]));
+    expect(catalog.body.resultado[0].id).not.toBe('HTTP-ENCRYPTED');
     await app.close();
   });
 });

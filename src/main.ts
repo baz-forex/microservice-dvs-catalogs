@@ -5,7 +5,6 @@ import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import { AppModule } from './app.module';
 import { loadConfig } from './config/config';
 import { correlationMiddleware } from './common/correlation';
-import { HttpExceptionFilter } from './common/http-exception.filter';
 import { StructuredLogger } from './common/logger';
 import { createValidationException } from './common/validation';
 
@@ -24,7 +23,6 @@ export async function createApplication() {
     validationError: { target: false, value: false },
     exceptionFactory: createValidationException
   }));
-  app.useGlobalFilters(new HttpExceptionFilter());
   if (config.microservicePrefix) app.setGlobalPrefix(config.microservicePrefix);
   app.enableVersioning({
     type: VersioningType.URI,
